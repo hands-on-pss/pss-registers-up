@@ -16,8 +16,8 @@
 #* Exit status is nonzero iff either check failed (or bootstrap did).
 #*
 #* Environment:
-#*   CI_DEP_SET   ivpm dep-set to fetch (default: dev-src -- the libraries
-#*                from source until their PyPI releases catch up)
+#*   CI_DEP_SET   ivpm dep-set to fetch (default: dev -- the released pssc
+#*                from PyPI; dev-src builds pssc and its libraries from git)
 #*   CI_REPORTS   where the reports are collected (default: ci-reports)
 #*   IVPM_CACHE   ivpm's package cache (default: ~/.cache/ivpm, the path the
 #*                workflows cache between runs)
@@ -34,7 +34,7 @@ set -u -o pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 
-dep_set="${CI_DEP_SET:-dev-src}"
+dep_set="${CI_DEP_SET:-dev}"
 reports="${CI_REPORTS:-ci-reports}"
 export IVPM_CACHE="${IVPM_CACHE:-$HOME/.cache/ivpm}"
 mkdir -p "$IVPM_CACHE"
