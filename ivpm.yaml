@@ -133,3 +133,5 @@ package:
     # `rdl.Export format: uvm` (src/rdl/flow.yaml) shells out to this exporter.
     - name: peakrdl-uvm
       src: pypi
+    - name: pssfmt
+      src: pypi
