@@ -1,0 +1,143 @@
+// I3: a USE_ED descriptor list on channel 1. Three descriptors, one claim
+// each (16 bytes, 16-aligned, in the if0 RAM: the RTL fetches descriptors
+// through interface 0), each holding the next one's address; the last sets
+// EOL. The list copies one claimed source buffer to one claimed destination in
+// three pieces. Layout after wb_dma_de.v (LD_DESC1..5): +0 DESC_CSR, +4 ADR0,
+// +8 ADR1, +0xc NEXT. Addresses in descriptors and CHn_DESC are DMA addresses
+// (each RAM at 0 on its own port).
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+struct mem_trait_s : addr_trait_s {
+    rand bit port;
+}
+
+struct desc_csr_s : packed_s<> {
+    bit[12] tot_sz;     // 11:0, words
+    bit[4]  rsvd0;
+    bit     dst_sel;    // 16
+    bit     src_sel;    // 17
+    bit     inc_dst;    // 18
+    bit     inc_src;    // 19
+    bit     eol;        // 20
+    bit[11] rsvd1;
+}
+
+struct desc_s : packed_s<> {
+    desc_csr_s csr;     // +0x0
+    bit[32]    adr0;    // +0x4
+    bit[32]    adr1;    // +0x8
+    bit[32]    next;    // +0xc
+}
+
+component ch_c {
+    channel_c<bit, 1> done;
+}
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+    transparent_addr_space_c<mem_trait_s> mem;
+
+    exec init_down {
+        transparent_addr_region_s<mem_trait_s> m0;
+        transparent_addr_region_s<mem_trait_s> m1;
+        m0.addr = 0x0;    m0.size = 0x8000; m0.tag = "m0"; m0.trait.port = 0;
+        m1.addr = 0x8000; m1.size = 0x8000; m1.tag = "m1"; m1.trait.port = 1;
+        (void)mem.add_region(m0);
+        (void)mem.add_region(m1);
+    }
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(1);
+            }
+        }
+    }
+
+    // Write one descriptor at `at`: pieces of `words` words from src+off to
+    // dst+off; `next` is a DMA address, or 0 with eol.
+    function void put_desc(addr_handle_t at, bit[32] src, bit[32] dst,
+                           bit[32] words, bit src_sel, bit dst_sel,
+                           bit[32] next, bit eol) {
+        desc_s d;
+        d.csr.tot_sz  = (bit[12])words;
+        d.csr.src_sel = src_sel;
+        d.csr.dst_sel = dst_sel;
+        d.csr.inc_src = 1;
+        d.csr.inc_dst = 1;
+        d.csr.eol     = eol;
+        d.adr0 = src;
+        d.adr1 = dst;
+        d.next = next;
+        write_struct(at, d);
+        message(LOW, "I3 desc @0x%x adr0=0x%x adr1=0x%x words=%d next=0x%x eol=%d",
+            (bit[32])addr_value(at), src, dst, words, next, (bit[32])eol);
+    }
+
+    action list_xfer_a {
+        rand bit src_sel;
+        rand bit dst_sel;
+        rand bit[16] n0;
+        rand bit[16] n1;
+        rand bit[16] n2;
+        rand transparent_addr_claim_s<mem_trait_s> d0;
+        rand transparent_addr_claim_s<mem_trait_s> d1;
+        rand transparent_addr_claim_s<mem_trait_s> d2;
+        rand transparent_addr_claim_s<mem_trait_s> src_buf;
+        rand transparent_addr_claim_s<mem_trait_s> dst_buf;
+        constraint {
+            n0 in [1..8]; n1 in [1..8]; n2 in [1..8];
+            d0.size == 16; d0.alignment == 16; d0.trait.port == 0;
+            d1.size == 16; d1.alignment == 16; d1.trait.port == 0;
+            d2.size == 16; d2.alignment == 16; d2.trait.port == 0;
+            src_buf.size == 4 * (n0 + n1 + n2); src_buf.alignment == 4;
+            dst_buf.size == 4 * (n0 + n1 + n2); dst_buf.alignment == 4;
+            src_buf.trait.port == src_sel;
+            dst_buf.trait.port == dst_sel;
+        }
+        exec body {
+            addr_handle_t sh;
+            addr_handle_t dh;
+            bit[32] s;
+            bit[32] d;
+            bit[32] v;
+            bit[32] words = n0 + n1 + n2;
+            bit[32] bad = 0;
+            bit tok;
+            sh = make_handle_from_claim(src_buf);
+            dh = make_handle_from_claim(dst_buf);
+            s = (bit[32])addr_value(sh) & 0x7fff;
+            d = (bit[32])addr_value(dh) & 0x7fff;
+            repeat (i : words) {
+                write32(make_handle_from_handle(sh, 4 * i), 0x13000000 | i);
+            }
+            comp.put_desc(make_handle_from_claim(d0), s, d, n0, src_sel, dst_sel,
+                (bit[32])addr_value(make_handle_from_claim(d1)) & 0x7fff, 0);
+            comp.put_desc(make_handle_from_claim(d1), s + 4 * n0, d + 4 * n0, n1,
+                src_sel, dst_sel,
+                (bit[32])addr_value(make_handle_from_claim(d2)) & 0x7fff, 0);
+            comp.put_desc(make_handle_from_claim(d2), s + 4 * (n0 + n1),
+                d + 4 * (n0 + n1), n2, src_sel, dst_sel, 0, 1);
+            comp.dma.regs.int_msk_a.write_val(0x2);
+            comp.dma.regs.bank[1].desc.write_val(
+                (bit[32])addr_value(make_handle_from_claim(d0)) & 0x7fff);
+            // CH_EN | USE_ED | INE_DONE; sels and incs come from each descriptor
+            comp.dma.regs.bank[1].csr.write_val(0x40081);
+            tok = comp.chs[1].done.get();
+            repeat (i : words) {
+                v = read32(make_handle_from_handle(dh, 4 * i));
+                if (v != (0x13000000 | i)) { bad = bad + 1; }
+            }
+            message(LOW, "I3 checked words=%d bad=%d", words, bad);
+        }
+    }
+}

@@ -1,0 +1,16 @@
+#!/bin/bash
+# Each xfer: pre, then post, then body; body sees max (pre_solve) and
+# bytes = 4 * tot (post_solve); tot within [1..max]. The compound's own
+# pre_solve and post_solve ran.
+out=$1
+grep -q "^D2 pre top" "$out" && grep -q "^D2 post top" "$out" || { echo "compound pre/post_solve missing"; exit 1; }
+awk '/^D2 pre xfer/ { if (st != 0 && st != 3) bad = "pre out of order"; st = 1 }
+     /^D2 post xfer/ { if (st != 1) bad = "post before pre"; st = 2; split($4, p, "="); pt = p[2] }
+     /^D2 body xfer/ { if (st != 2) bad = "body before post"; st = 3; n++
+         for (i = 3; i <= NF; i++) { split($i, kv, "="); v[kv[1]] = kv[2] }
+         if (v["tot"] != pt) bad = "body tot " v["tot"] " != post tot " pt
+         if (v["max"] != 8) bad = "max " v["max"] ", want 8 (pre_solve)"
+         if (v["tot"] < 1 || v["tot"] > v["max"]) bad = "tot " v["tot"] " outside [1..max]"
+         if (v["bytes"] != 4 * v["tot"]) bad = "bytes " v["bytes"] " != 4*" v["tot"] }
+     END { if (n != 2) bad = n " bodies, want 2"; if (bad) { print bad; exit 1 } }' "$out" || exit 1
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

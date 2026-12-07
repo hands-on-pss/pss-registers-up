@@ -1,0 +1,107 @@
+// I2: two regions carrying an interface trait; each claim's trait is tied to
+// the transfer's SRC_SEL/DST_SEL, so placement picks the RAM the DMA reads or
+// writes. Software fills the source through its CPU view, the DMA copies,
+// software checks the destination. Two transfers in parallel (channels 1, 2).
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+// The master port a RAM is reached through: 0 = if0, 1 = if1.
+struct mem_trait_s : addr_trait_s {
+    rand bit port;
+}
+
+component ch_c {
+    channel_c<bit, 1> done;
+}
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+    transparent_addr_space_c<mem_trait_s> mem;
+
+    exec init_down {
+        transparent_addr_region_s<mem_trait_s> m0;
+        transparent_addr_region_s<mem_trait_s> m1;
+        m0.addr = 0x0;    m0.size = 0x8000; m0.tag = "m0"; m0.trait.port = 0;
+        m1.addr = 0x8000; m1.size = 0x8000; m1.tag = "m1"; m1.trait.port = 1;
+        (void)mem.add_region(m0);
+        (void)mem.add_region(m1);
+    }
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(1);
+            }
+        }
+    }
+
+    action route_a {
+        exec body { comp.dma.regs.int_msk_a.write_val(0xe); }
+    }
+
+    action xfer_a {
+        rand bit[32] in [1..3] ch;
+        rand bit src_sel;
+        rand bit dst_sel;
+        rand bit[8] words;
+        rand transparent_addr_claim_s<mem_trait_s> src_buf;
+        rand transparent_addr_claim_s<mem_trait_s> dst_buf;
+        constraint {
+            words in [1..16];
+            src_buf.size == words * 4;  src_buf.alignment == 4;
+            dst_buf.size == words * 4;  dst_buf.alignment == 4;
+            src_buf.trait.port == src_sel;
+            dst_buf.trait.port == dst_sel;
+        }
+        exec body {
+            addr_handle_t sh;
+            addr_handle_t dh;
+            bit[32] s;
+            bit[32] d;
+            bit[32] v;
+            bit[32] bad = 0;
+            bit[32] csr = 0x40019;
+            bit tok;
+            sh = make_handle_from_claim(src_buf);
+            dh = make_handle_from_claim(dst_buf);
+            s = (bit[32])addr_value(sh);
+            d = (bit[32])addr_value(dh);
+            message(LOW, "I2 ch%d src_sel=%d src=0x%x dst_sel=%d dst=0x%x words=%d",
+                ch, (bit[32])src_sel, s, (bit[32])dst_sel, d, (bit[32])words);
+            repeat (i : words) {
+                write32(make_handle_from_handle(sh, 4 * i), (ch << 24) | (s + 4 * i));
+            }
+            if (src_sel == 1) { csr = csr | 0x4; }
+            if (dst_sel == 1) { csr = csr | 0x2; }
+            comp.dma.regs.bank[ch].sz.write_val(words);
+            // the DMA sees each RAM at 0 on its own port
+            comp.dma.regs.bank[ch].adr0.write_val(s & 0x7fff);
+            comp.dma.regs.bank[ch].adr1.write_val(d & 0x7fff);
+            comp.dma.regs.bank[ch].csr.write_val(csr);
+            tok = comp.chs[ch].done.get();
+            repeat (i : words) {
+                v = read32(make_handle_from_handle(dh, 4 * i));
+                if (v != ((ch << 24) | (s + 4 * i))) { bad = bad + 1; }
+            }
+            message(LOW, "I2 ch%d checked bad=%d", ch, bad);
+        }
+    }
+
+    action i2_a {
+        activity {
+            do route_a;
+            parallel {
+                do xfer_a with { ch == 1; };
+                do xfer_a with { ch == 2; };
+            }
+        }
+    }
+}

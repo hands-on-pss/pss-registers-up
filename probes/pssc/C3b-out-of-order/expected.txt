@@ -1,0 +1,7 @@
+IRQ 0 src=0x4
+C3 ch2 waiting
+C3 isr src=0x4
+IRQ 0 src=0x2
+C3 ch1 waiting
+C3 isr src=0x2
+C3 ch1 woken

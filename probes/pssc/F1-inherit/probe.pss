@@ -1,0 +1,72 @@
+// F1: compound and inherited actions [ch 7]. An abstract base in a package,
+// extended there with a field; a derived action that shadows the base's
+// named constraint (the two ranges are disjoint, so a solve only succeeds if
+// the base's is gone), adds an unnamed one, and calls `super;` in its body;
+// a second derivation that adds a constraint and inherits the body; a
+// compound action, and a derived compound that shadows the base activity and
+// adds a step (F1c does that with `super;`).
+// (A derived compound with no activity of its own is F1d.)
+import std_pkg::*;
+
+package xfer_pkg {
+    import std_pkg::*;
+
+    abstract action xfer_base_a {
+        rand bit[8] sz;
+        constraint sz_c { sz in [1..16]; }
+        exec body {
+            bit[32] s = sz;
+            message(LOW, "F1 base body sz=%d", s);
+        }
+    }
+
+    // still abstract; adds a field and a constraint on it
+    extend action xfer_base_a {
+        rand bit[2] ch;
+        constraint ch != 3;
+    }
+}
+
+component pss_top {
+    import xfer_pkg::*;
+
+    action xfer_a : xfer_base_a {
+        constraint sz_c { sz in [32..40]; }
+        exec body {
+            bit[32] s = sz, c = ch;
+            message(LOW, "F1 xfer sz=%d ch=%d", s, c);
+            super;
+            message(LOW, "F1 xfer after super");
+        }
+    }
+
+    action fast_xfer_a : xfer_a {
+        constraint sz == 36;
+    }
+
+    action pair_a {
+        xfer_a      a;
+        fast_xfer_a b;
+        activity {
+            a;
+            b;
+        }
+    }
+
+    action pair3_a : pair_a {
+        xfer_a c;
+        constraint c.sz == 33;
+        // shadows pair_a's activity (`super;` here is F1c)
+        activity {
+            a;
+            b;
+            c;
+        }
+    }
+
+    action f1_a {
+        activity {
+            do pair3_a;
+        }
+    }
+}

@@ -1,0 +1,14 @@
+// L2: target-template exec (LRM 22.5). The chapter 13 idea: an action
+// whose body is C text with {{field}} references, emitted into the
+// generated test.
+import std_pkg::*;
+component pss_top {
+    action xfer_a {
+        rand bit[32] in [0..3] ch;
+        rand bit[32] in [1..16] words;
+        exec body C = """
+            dma_copy(&dev, {{ch}}, 0x100, 0x4000, {{words}});
+        """;
+    }
+    action l2_a { activity { do xfer_a; } }
+}

@@ -1,0 +1,45 @@
+// L1 irq (T3, W5): the C2-irq scenario as generated C on c-host. The
+// platform (irq_bus.c) raises the interrupt when the transfer ends (INE_DONE,
+// routed by INT_MSK_A) with pssc_raise_irq(0); the generated yield_(), where
+// the waiting get() spins, serves it through notify_irq(irq), which posts to
+// the channel the exec waits on.
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+// pss_top is the platform's (src/pss/pss_top.pss); the same file builds the
+// T2 image the bench runs (tests/uvm/flow.yaml).
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    channel_c<bit, 1> ch1_done;
+
+    // The interrupt handler: see which channel finished, clear its source
+    // (reading its csr), and wake its waiter.
+    function void notify_irq(int irq) {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        message(LOW, "C2 isr irq=%d src=0x%x", irq, src);
+        if ((src & 0x2) != 0) {
+            csr = dma.regs.bank[1].csr.read_val();
+            ch1_done.try_put(1);
+        }
+    }
+
+    action c2_a {
+        exec body {
+            bit tok;
+            comp.dma.regs.int_msk_a.write_val(0x2);
+            comp.dma.regs.bank[1].sz.write_val(4);
+            comp.dma.regs.bank[1].adr0.write_val(0x100);
+            comp.dma.regs.bank[1].adr1.write_val(0x200);
+            // CH_EN | INC_DST | INC_SRC | INE_DONE
+            comp.dma.regs.bank[1].csr.write_val(0x40019);
+            message(LOW, "C2 waiting");
+            tok = comp.ch1_done.get();
+            message(LOW, "C2 woken");
+        }
+    }
+}

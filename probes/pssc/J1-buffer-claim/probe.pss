@@ -1,0 +1,119 @@
+// J1: a buffer carrying a claim. fill_a produces a filled memory buffer, the
+// DMA copy consumes one and produces another, check_a consumes and checks it.
+// The root names only the copy and the check: the fill is inferred. The claim
+// lives in the buffer (LRM: its lifetime runs from the producer's start to
+// the consumers' end).
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+struct mem_trait_s : addr_trait_s {
+    rand bit port;
+}
+
+buffer mem_b {
+    rand transparent_addr_claim_s<mem_trait_s> mem;
+    rand bit[16] words;
+    rand bit[16] seed;
+    constraint {
+        words in [1..16];
+        mem.size == 4 * words;
+        mem.alignment == 4;
+    }
+}
+
+component ch_c {
+    channel_c<bit, 1> done;
+}
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+    transparent_addr_space_c<mem_trait_s> mem;
+    pool mem_b mem_p;
+    bind mem_p *;
+
+    exec init_down {
+        transparent_addr_region_s<mem_trait_s> m0;
+        transparent_addr_region_s<mem_trait_s> m1;
+        m0.addr = 0x0;    m0.size = 0x8000; m0.tag = "m0"; m0.trait.port = 0;
+        m1.addr = 0x8000; m1.size = 0x8000; m1.tag = "m1"; m1.trait.port = 1;
+        (void)mem.add_region(m0);
+        (void)mem.add_region(m1);
+    }
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(1);
+            }
+        }
+    }
+
+    action fill_a {
+        output mem_b out;
+        exec body {
+            addr_handle_t h = make_handle_from_claim(out.mem);
+            bit[32] a = (bit[32])addr_value(h);
+            message(LOW, "J fill addr=0x%x port=%d words=%d seed=0x%x",
+                a, (bit[32])out.mem.trait.port, (bit[32])out.words, (bit[32])out.seed);
+            repeat (i : out.words) {
+                write32(make_handle_from_handle(h, 4 * i), (out.seed << 16) | i);
+            }
+        }
+    }
+
+    action xfer_a {
+        input  mem_b src;
+        output mem_b dst;
+        rand bit[32] in [1..3] ch;
+        constraint {
+            dst.words == src.words;
+            dst.seed == src.seed;
+        }
+        exec body {
+            bit[32] s = (bit[32])addr_value(make_handle_from_claim(src.mem));
+            bit[32] d = (bit[32])addr_value(make_handle_from_claim(dst.mem));
+            bit[32] csr = 0x40019;
+            bit tok;
+            message(LOW, "J xfer ch%d 0x%x -> 0x%x words=%d", ch, s, d, (bit[32])src.words);
+            if (src.mem.trait.port == 1) { csr = csr | 0x4; }
+            if (dst.mem.trait.port == 1) { csr = csr | 0x2; }
+            comp.dma.regs.int_msk_a.write_val(0xe);
+            comp.dma.regs.bank[ch].sz.write_val(src.words);
+            comp.dma.regs.bank[ch].adr0.write_val(s & 0x7fff);
+            comp.dma.regs.bank[ch].adr1.write_val(d & 0x7fff);
+            comp.dma.regs.bank[ch].csr.write_val(csr);
+            tok = comp.chs[ch].done.get();
+        }
+    }
+
+    action check_a {
+        input mem_b got;
+        exec body {
+            addr_handle_t h = make_handle_from_claim(got.mem);
+            bit[32] a = (bit[32])addr_value(h);
+            bit[32] v;
+            bit[32] bad = 0;
+            repeat (i : got.words) {
+                v = read32(make_handle_from_handle(h, 4 * i));
+                if (v != ((got.seed << 16) | i)) { bad = bad + 1; }
+            }
+            message(LOW, "J check addr=0x%x words=%d seed=0x%x bad=%d",
+                a, (bit[32])got.words, (bit[32])got.seed, bad);
+        }
+    }
+
+    action j1_a {
+        activity {
+            do xfer_a;
+            do check_a;
+        }
+    }
+}

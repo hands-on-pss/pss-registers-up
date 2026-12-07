@@ -1,0 +1,36 @@
+// K1b: the other covergroup forms. A covergroup type at package scope,
+// instanced in an action with a named argument; a covergroup in a struct,
+// sampled when an action's rand field of that struct is solved; options
+// (at_least, goal) and ignore_bins.
+import std_pkg::*;
+
+package k1b_pkg {
+    covergroup sz_cg_t(bit[32] words) {
+        option.at_least = 2;
+        cp_w : coverpoint words {
+            bins small = [1..15];
+            bins large = [16..64];
+            ignore_bins none = [0];
+        }
+    }
+    struct cfg_s {
+        rand bit[2] src_if;
+        rand bit[2] dst_if;
+        covergroup {
+            cp_src : coverpoint src_if;
+            cp_dst : coverpoint dst_if;
+            x_if   : cross cp_src, cp_dst;
+        } if_cg;
+    }
+}
+import k1b_pkg::*;
+
+component pss_top {
+    action xfer_a {
+        rand bit[32] in [1..64] words;
+        rand cfg_s cfg;
+        sz_cg_t sz_cg(.words(words)) with { option.goal = 50; };
+        exec body { message(LOW, "K1b words=%d src=%d", words, cfg.src_if); }
+    }
+    action k1b_a { activity { repeat (4) { do xfer_a; } } }
+}

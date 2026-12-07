@@ -1,0 +1,14 @@
+#!/bin/bash
+# Each of ch1, ch2: woken exactly once, and only after an interrupt whose
+# source (as the handler read it) includes it, after its transfer ran.
+out=$1
+for ch in 1 2; do
+    n=$(grep -c "^C3 ch$ch woken" "$out")
+    [ "$n" = 1 ] || { echo "ch$ch woken $n times"; exit 1; }
+    awk -v ch=$ch 'BEGIN { bit = 2 ^ ch }
+        $0 ~ "^DMA ch" ch " " { ran = 1 }
+        ran && /^C3 isr src=/ { v = strtonum(substr($3, 5)); if (int(v / bit) % 2) irq = 1 }
+        $0 ~ "^C3 ch" ch " woken" { exit !irq }' "$out" \
+        || { echo "ch$ch woken before a handler call naming it"; exit 1; }
+done
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

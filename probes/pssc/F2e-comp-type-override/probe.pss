@@ -1,0 +1,27 @@
+// F2e: a component-type override under a component [ch 7, 14] (LRM 17.5):
+// pss_top's `TrafficGen g` is a USB, so `do USB::send_a` has an instance to
+// run on. Without the override there is no USB instance and it can't run.
+import std_pkg::*;
+
+component TrafficGen {
+    action send_a {
+        exec body { message(LOW, "F2e TrafficGen"); }
+    }
+}
+
+component USB : TrafficGen {
+    override action send_a {
+        exec body { message(LOW, "F2e USB"); }
+    }
+}
+
+component pss_top {
+    override { type TrafficGen with USB; }
+    TrafficGen g;
+
+    action f2e_a {
+        activity {
+            do USB::send_a;
+        }
+    }
+}

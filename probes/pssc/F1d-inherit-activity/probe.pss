@@ -1,0 +1,34 @@
+// F1d: a derived compound action that declares no activity inherits its
+// base's (LRM 17.1, Table 27: a derived activity shadows; none declared,
+// nothing to shadow). Here it adds only a constraint on a sub-action, the
+// chapter 7 "same scenario, tighter" pattern.
+import std_pkg::*;
+
+component pss_top {
+    action xfer_a {
+        rand bit[8] sz;
+        constraint sz in [32..40];
+        exec body {
+            bit[32] s = sz;
+            message(LOW, "F1d xfer sz=%d", s);
+        }
+    }
+
+    action pair_a {
+        xfer_a a, b;
+        activity {
+            a;
+            b;
+        }
+    }
+
+    action pair_tight_a : pair_a {
+        constraint a.sz == 40;
+    }
+
+    action f1d_a {
+        activity {
+            do pair_tight_a;
+        }
+    }
+}

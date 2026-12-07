@@ -1,0 +1,9 @@
+H1 init mode=
+H1 xfer mode=
+H1 reset
+H1 init mode=
+H1 xfer mode=
+H1 reset
+H1 init mode=2
+H1 xfer mode=2
+PASS

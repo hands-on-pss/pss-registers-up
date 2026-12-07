@@ -1,0 +1,12 @@
+// Bug L-1: a channel in a sub-component (c.done) crashes op-model-c with
+// --chan-wait poll ("'try_put' is classified CHANNEL, but call_channel() did
+// not recognise it"). The same channel as a field of dma_drv_c works.
+// Fixed in P4 W2 (bug 31): generates &_self->c.done.
+import std_pkg::*;
+import sync_pkg::*;
+component ch_c { channel_c<bit, 1> done; }
+component dma_drv_c {
+    ch_c c;
+    function void isr() { c.done.try_put(1); }
+    function void wait_ch() { bit t; t = c.done.get(); }
+}

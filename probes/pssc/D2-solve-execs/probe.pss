@@ -1,0 +1,44 @@
+// D2: pre_solve sets a plain field that a constraint reads; post_solve
+// derives a field from the solved values; body sees both. The compound
+// action's own pre_solve/post_solve are printed too, so the order across the
+// tree is visible (and checked against LRM 17.1: pre_solve top-down before
+// any solve, post_solve after it).
+import std_pkg::*;
+
+component pss_top {
+
+    action xfer_a {
+        bit[32] max_sz;
+        rand bit[12] tot_sz;
+        rand bit[1] inc_src;
+        bit[32] bytes;
+        bit[32] id;
+
+        constraint tot_sz >= 1;
+        constraint tot_sz <= max_sz;
+
+        exec pre_solve {
+            max_sz = 8;
+            message(LOW, "D2 pre xfer");
+        }
+        exec post_solve {
+            bit[32] t = tot_sz;
+            bytes = 4 * t;
+            message(LOW, "D2 post xfer tot=%d", t);
+        }
+        exec body {
+            bit[32] t = tot_sz;
+            message(LOW, "D2 body xfer tot=%d bytes=%d max=%d", t, bytes, max_sz);
+        }
+    }
+
+    action d2_a {
+        xfer_a a, b;
+        exec pre_solve { message(LOW, "D2 pre top"); }
+        exec post_solve { message(LOW, "D2 post top"); }
+        activity {
+            a;
+            b;
+        }
+    }
+}

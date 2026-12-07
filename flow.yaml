@@ -33,6 +33,18 @@ package:
   - fw.proto.wb             # Wishbone transactors (signal-level xtors)
   - org.fwvip.wb            # Wishbone UVM VIP (register-access agent + reg adapter)
 
+  # The engine the bench runs PSS images on (tests/uvm `pssvm-rt`); a fifth
+  # knob beside the archetype's. C by default; `-D engine=py` for pyvm.
+  with:
+    engine:
+      type: str
+      value: c
+      cli: true
+      desc: Engine that runs the PSS image in the UVM bench
+      values:
+      - {value: py, desc: "pssc's Python VM, embedded over pyhdl-if"}
+      - {value: c,  desc: "pssc's C engine over DPI-C; no Python in the simulator"}
+
   tasks:
   - override: src-rtl
     needs:

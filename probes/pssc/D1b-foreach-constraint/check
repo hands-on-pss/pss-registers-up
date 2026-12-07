@@ -1,0 +1,3 @@
+#!/bin/bash
+awk -F'[=,]' '/^D1b chs=/ { for (i = 2; i <= 4; i++) if ($i > 3) { print "out of range: " $0; exit 1 } n++ }
+    END { if (!n) { print "no D1b line"; exit 1 } }' "$1"

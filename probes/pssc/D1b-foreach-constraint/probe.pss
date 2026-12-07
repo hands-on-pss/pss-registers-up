@@ -1,0 +1,17 @@
+// D1b: a foreach constraint after a dist directive in an earlier constraint
+// block. pssparser left the foreach index unbound (PSS042) until bug 7 was
+// fixed (P1.2, pssparser#1); this probe now checks that it parses and solves.
+// D1 still puts the foreach first.
+import std_pkg::*;
+
+component pss_top {
+    action d1b_a {
+        rand bit[4] chs[3];
+        rand bit[3] prio;
+        constraint { dist prio in [ 0 := 1, 7 := 1 ]; }
+        constraint { foreach (chs[i]) { chs[i] in [0..3]; } }
+        exec body {
+            message(LOW, "D1b chs=%d,%d,%d", chs[0], chs[1], chs[2]);
+        }
+    }
+}

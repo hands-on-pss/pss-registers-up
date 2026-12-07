@@ -1,0 +1,19 @@
+#!/bin/bash
+# Four claims: each aligned, sized, inside one RAM, read back intact, and no
+# two overlapping (they are live at once, in parallel).
+out=$1
+awk '/^I1 claim addr=/ {
+        split($3, a, "="); split($4, s, "="); split($5, l, "=");
+        ad = strtonum(a[2]); sz = s[2]; al = l[2]; n++
+        if (ad % al) { print "claim 0x" sprintf("%x", ad) " not aligned to " al; bad = 1 }
+        if (int(ad / 32768) != int((ad + sz - 1) / 32768) || ad + sz > 65536) {
+            print "claim at " sprintf("0x%x", ad) " size " sz " not inside one RAM"; bad = 1 }
+        for (j = 0; j < m; j++)
+            if (ad < A[j] + S[j] && A[j] < ad + sz) {
+                printf "claims 0x%x+%d and 0x%x+%d overlap\n", ad, sz, A[j], S[j]; bad = 1 }
+        A[m] = ad; S[m++] = sz }
+     /^I1 readback/ && !/bad=0$/ { print "readback failed: " $0; bad = 1 }
+     /^I1 readback/ { r++ }
+     END { if (n != 4 || r != 4) { print "claims " n ", readbacks " r ", want 4"; bad = 1 }
+           exit bad }' "$out" || exit 1
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

@@ -1,0 +1,57 @@
+// H1b: a reset action (input any state, output "not initialized") between
+// transfers. The second transfer must make pssc infer init_a again: two
+// inits in all, each before the transfers that follow it. An explicit
+// init_a in the activity must not get an inferred one in front of it.
+import std_pkg::*;
+
+component pss_top {
+    state dma_state_s {
+        rand bool initialized;
+        rand bit[8] mode;
+        constraint initial -> !initialized;
+        constraint initial -> mode == 0;
+    }
+
+    pool dma_state_s st;
+    bind st *;
+
+    action init_a {
+        output dma_state_s next;
+        constraint next.initialized;
+        constraint next.mode in [1..3];
+        exec body {
+            bit[32] m = next.mode;
+            message(LOW, "H1 init mode=%d", m);
+        }
+    }
+
+    action xfer_a {
+        input dma_state_s cur;
+        constraint cur.initialized;
+        exec body {
+            bit[32] m = cur.mode;
+            message(LOW, "H1 xfer mode=%d", m);
+        }
+    }
+
+    action reset_a {
+        input  dma_state_s cur;
+        output dma_state_s next;
+        constraint !next.initialized;
+        constraint next.mode == 0;
+        exec body {
+            message(LOW, "H1 reset");
+        }
+    }
+
+    action h1b_a {
+        activity {
+            do xfer_a;
+            do reset_a;
+            do xfer_a;
+            do reset_a;
+            do init_a with { next.mode == 2; };
+            do xfer_a;
+        }
+    }
+}

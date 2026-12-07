@@ -1,0 +1,36 @@
+// C1: a component function polls DONE with a while loop over read_val.
+// The platform (WbDmaSlow) keeps the channel BUSY for three csr reads.
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    // Start a channel; return how many csr reads it took to see DONE.
+    function bit[32] copy_and_poll(bit[32] ch, bit[32] src, bit[32] dst, bit[32] words) {
+        bit[32] csr;
+        bit[32] polls = 0;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        // CH_EN | INC_DST | INC_SRC
+        dma.regs.bank[ch].csr.write_val(0x19);
+        csr = dma.regs.bank[ch].csr.read_val();
+        polls = polls + 1;
+        while ((csr & 0x800) == 0) {
+            csr = dma.regs.bank[ch].csr.read_val();
+            polls = polls + 1;
+        }
+        return polls;
+    }
+
+    action c1_a {
+        exec body {
+            bit[32] n;
+            n = comp.copy_and_poll(1, 0x100, 0x200, 4);
+            message(LOW, "C1 polls=%d", n);
+        }
+    }
+}

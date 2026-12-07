@@ -10,7 +10,8 @@
 //
 // Backdoor poke()/peek() let the class-side data-memory model (wb_dma_ram_mem)
 // fill source data and read back results, so the scoreboard/test API is unchanged.
-// Byte addresses are word-aligned; storage is a flat word array (WORDS deep).
+// Byte addresses are word-aligned; storage is a flat word array (WORDS deep),
+// and an access past it is a bus error.
 // ----------------------------------------------------------------------------
 interface wb_ram_slv #(
         parameter int AW    = 32,
@@ -36,9 +37,14 @@ interface wb_ram_slv #(
     // Error injection (P7): when armed, an access to err_addr terminates with
     // ERR instead of ACK (and does not write) -- the DUT engine aborts. Set via
     // the wb_dma_ram_mem backdoor so it fans out with the reference's memory.
+    //
+    // An access outside the RAM (at or above WORDS*4 bytes) also ends in ERR,
+    // rather than wrapping onto the low words: a transfer programmed past the
+    // end of memory aborts the channel (probe D3, docs/notes/pssc-probe-plan.md).
     bit          err_en = 1'b0;
     logic [AW-1:0] err_addr;
-    wire         hit = err_en & (adr == err_addr);
+    wire         oor = |adr[AW-1:IDXW+2];
+    wire         hit = (err_en & (adr == err_addr)) | oor;
 
     // Classic 0-wait-state target: ACK the same cycle CYC & STB are asserted
     // (unless the injected error hits, which asserts ERR instead), read data

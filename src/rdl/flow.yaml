@@ -51,3 +51,21 @@ fragment:
       args: ["-P", "NUM_CH=4"]
       options:
         type-style: lexical
+
+  # The PSS register package (peakrdl-pss) and its environment wrapper
+  # (--emit-top: wb_dma_regs_pkg_top.pss, the block bound at --base-address).
+  # The same generation probes/pssc/run.sh does for the T1 probes; the bench's
+  # probe images (tests/uvm `pss-img-c*`) build on it. The base is not 0, which
+  # trips pssc's "unbound" sanitizer (probe B2); a case tells the bench with
+  # +wb_dma.pss_reg_base.
+  - export: pss-regs
+    uses: rdl.Export
+    needs: [rdl-src]
+    with:
+      format: pss
+      top: wb_dma_regs
+      filename: wb_dma_regs_pkg.pss
+      args: ["-P", "NUM_CH=4"]
+      options:
+        emit-top: true
+        base-address: "0x10000000"

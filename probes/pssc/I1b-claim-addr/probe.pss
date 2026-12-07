@@ -1,0 +1,36 @@
+// I1b: a transparent claim's `addr` field. Constrain it (window and a
+// relation to another field), read it in the body, and compare with
+// addr_value(make_handle_from_claim(...)). Also addr_value_solve in post_solve.
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+extend component pss_top {
+    transparent_addr_space_c<> mem;
+
+    exec init_down {
+        transparent_addr_region_s<> m0;
+        m0.addr = 0x0; m0.size = 0x8000; m0.tag = "m0";
+        (void)mem.add_region(m0);
+    }
+
+    action at_a {
+        rand transparent_addr_claim_s<> buf;
+        rand bit[32] page;
+        constraint {
+            page in [1..6];
+            buf.size == 32;
+            buf.alignment == 4;
+            buf.addr >= 0x1000 * page;
+            buf.addr < 0x1000 * page + 0x100;
+        }
+        exec body {
+            bit[32] a = (bit[32])buf.addr;
+            bit[32] h = (bit[32])addr_value(make_handle_from_claim(buf));
+            message(LOW, "I1b page=%d addr=0x%x handle=0x%x", page, a, h);
+        }
+    }
+
+    action i1b_a {
+        activity { parallel { do at_a; do at_a; } }
+    }
+}

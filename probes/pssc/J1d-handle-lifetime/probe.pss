@@ -1,0 +1,96 @@
+// J1d: lifetime of a claim whose handle is stored in a buffer (bug 29; LRM
+// 24.8.5). fill_a claims memory and stores a handle from it in its output;
+// relay_a copies the handle into its own output; use_a reads through it. The
+// root names only the uses: relay and fill are inferred. The claim must live
+// from fill's start to the end of the use that reads it (through the relay),
+// and no longer: big_a then claims the whole region.
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+buffer hb_s { addr_handle_t h; rand bit[32] tag; }
+buffer hb2_s { addr_handle_t h; rand bit[32] tag; }
+buffer hb3_s { addr_handle_t h; rand bit[32] tag; }
+
+component pss_top {
+    transparent_addr_space_c<> mem;
+    pool hb_s hp;
+    pool hb2_s hp2;
+    pool hb3_s hp3;
+    bind hp *;
+    bind hp2 *;
+    bind hp3 *;
+
+    exec init_down {
+        transparent_addr_region_s<> r;
+        r.addr = 0x100; r.size = 0x30; r.tag = "r";
+        (void)mem.add_region(r);
+    }
+
+    action fill_a {
+        output hb_s out;
+        rand transparent_addr_claim_s<> c;
+        constraint { c.size == 16; c.alignment == 16; }
+        exec body {
+            out.h = make_handle_from_claim(c);
+            write32(out.h, out.tag);
+            message(LOW, "L alloc addr=0x%x size=16 tag=0x%x", (bit[32])addr_value(out.h), out.tag);
+        }
+    }
+
+    action relay_a {
+        input hb_s src;
+        output hb2_s out;
+        constraint out.tag == src.tag;
+        exec body {
+            addr_handle_t t = src.h;
+            out.h = t;
+            message(LOW, "L relay addr=0x%x tag=0x%x", (bit[32])addr_value(out.h), out.tag);
+        }
+    }
+
+    action use_a {
+        input hb2_s src;
+        exec body {
+            bit[32] got = read32(src.h);
+            message(LOW, "L use addr=0x%x tag=0x%x got=0x%x", (bit[32])addr_value(src.h), src.tag, got);
+        }
+    }
+
+    // a second, ledger-only phase: two objects made before either is used
+    action fill3_a {
+        output hb3_s out;
+        rand transparent_addr_claim_s<> c;
+        constraint { c.size == 16; c.alignment == 16; }
+        exec body {
+            out.h = make_handle_from_claim(c);
+            write32(out.h, out.tag);
+            message(LOW, "L alloc addr=0x%x size=16 tag=0x%x", (bit[32])addr_value(out.h), out.tag);
+        }
+    }
+
+    action use3_a {
+        input hb3_s src;
+        exec body {
+            bit[32] got = read32(src.h);
+            message(LOW, "L use addr=0x%x tag=0x%x got=0x%x", (bit[32])addr_value(src.h), src.tag, got);
+        }
+    }
+
+    action big_a {
+        rand transparent_addr_claim_s<> c;
+        constraint { c.size == 0x30; c.alignment == 16; }
+        exec body {
+            message(LOW, "L big addr=0x%x size=48", (bit[32])addr_value(make_handle_from_claim(c)));
+        }
+    }
+
+    action j1d_a {
+        activity {
+            parallel { do use_a; do use_a; do use_a; }
+            do big_a;
+            repeat (2) { do fill3_a; }
+            repeat (2) { do use3_a; }
+            repeat (2) { do use_a; }
+        }
+    }
+}

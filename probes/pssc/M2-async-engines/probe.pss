@@ -1,0 +1,116 @@
+// M2: asynchronous transfers across engines (C3 + M1). Four engines, each
+// with a four-channel pool; eight transfers in parallel, two pinned to each
+// engine, plus four more placed by pssc in a second parallel. Completions
+// arrive in any order from any engine; the single root handler must serve
+// every engine and wake each waiter once, by its own engine and channel.
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+
+const int NUM_DMA = 4;
+
+resource chan_r {}
+
+component ch_c {
+    channel_c<bit, 1> done;
+}
+
+component dma_c {
+    wb_dma_regs_c regs;
+    ch_c chs[4];
+    pool [4] chan_r chans;
+    bind chans *;
+    bit[32] id;
+
+    function void bind_base(ref transparent_addr_space_c<> space, bit[32] idx, bit[64] base) {
+        transparent_addr_region_s<> r;
+        addr_handle_t h;
+        id = idx;
+        r.addr = base;
+        r.size = 0xa0;
+        h = space.add_nonallocatable_region(r);
+        regs.set_handle(h);
+    }
+
+    // The interrupt handler's per-engine half.
+    function void service() {
+        bit[32] src;
+        bit[32] csr;
+        src = regs.int_src_a.read_val();
+        if (src != 0) {
+            message(LOW, "M isr e%d src=0x%x", id, src);
+        }
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = regs.bank[n].csr.read_val();
+                chs[n].done.try_put(1);
+            }
+        }
+    }
+
+    action route_a {
+        exec body {
+            comp.regs.int_msk_a.write_val(0xf);
+        }
+    }
+
+    action xfer_a {
+        lock chan_r ch;
+        rand bit[32] in [1..8] words;
+        exec body {
+            bit tok;
+            bit[32] c = ch.instance_id;
+            bit[32] e = comp.id;
+            comp.regs.bank[ch.instance_id].sz.write_val(words);
+            comp.regs.bank[ch.instance_id].adr0.write_val(0x100 * c);
+            comp.regs.bank[ch.instance_id].adr1.write_val(0x1000 + 0x100 * c);
+            comp.regs.bank[ch.instance_id].csr.write_val(0x40019);
+            message(LOW, "M e%d ch%d waiting", e, c);
+            tok = comp.chs[ch.instance_id].done.get();
+            message(LOW, "M e%d ch%d woken", e, c);
+        }
+    }
+}
+
+component pss_top {
+    transparent_addr_space_c<> sys_mem;
+    dma_c dmas[NUM_DMA];
+
+    exec init_up {
+        repeat (i : NUM_DMA) {
+            dmas[i].bind_base(sys_mem, i, 0x1000_0000 + 0x1_0000 * i);
+        }
+    }
+
+    function void notify_irq() {
+        repeat (e : NUM_DMA) {
+            dmas[e].service();
+        }
+    }
+
+    action m2_a {
+        activity {
+            do dma_c::route_a with { comp == this.comp.dmas[0]; };
+            do dma_c::route_a with { comp == this.comp.dmas[1]; };
+            do dma_c::route_a with { comp == this.comp.dmas[2]; };
+            do dma_c::route_a with { comp == this.comp.dmas[3]; };
+            parallel {
+                do dma_c::xfer_a with { comp == this.comp.dmas[0]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[0]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[1]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[1]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[2]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[2]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[3]; };
+                do dma_c::xfer_a with { comp == this.comp.dmas[3]; };
+            }
+            parallel {
+                do dma_c::xfer_a;
+                do dma_c::xfer_a;
+                do dma_c::xfer_a;
+                do dma_c::xfer_a;
+            }
+        }
+    }
+}

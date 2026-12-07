@@ -1,0 +1,27 @@
+// F2d: `extend action` on a concrete action, from another file's scope [ch
+// 7]: the extension adds a field, a constraint on an existing field, and a
+// post_solve exec; the original body sees all three.
+import std_pkg::*;
+
+component pss_top {
+    action xfer_a {
+        rand bit[8] sz;
+        bit[32] tag;
+        constraint sz in [1..64];
+        exec body {
+            bit[32] s = sz, c = ch;
+            message(LOW, "F2d xfer sz=%d ch=%d tag=%d", s, c, tag);
+        }
+    }
+    action f2d_a {
+        activity {
+            repeat (4) { do xfer_a; }
+        }
+    }
+}
+
+extend action pss_top::xfer_a {
+    rand bit[2] ch;
+    constraint sz in [16..20];
+    exec post_solve { tag = 100 + sz; }
+}

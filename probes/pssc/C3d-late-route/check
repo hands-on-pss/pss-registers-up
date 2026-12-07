@@ -1,0 +1,12 @@
+#!/bin/bash
+# One handler call, which saw both sources; each channel woken once, after it.
+out=$1
+n=$(grep -c "^C3 isr " "$out")
+[ "$n" = 1 ] || { echo "$n handler calls, want 1"; exit 1; }
+for ch in 1 2; do
+    n=$(grep -c "^C3 ch$ch woken" "$out")
+    [ "$n" = 1 ] || { echo "ch$ch woken $n times"; exit 1; }
+    awk -v ch=$ch '/^C3 isr src=0x6/ { isr = 1 } $0 ~ "^C3 ch" ch " woken" { exit !isr }' "$out" \
+        || { echo "ch$ch woken before the handler"; exit 1; }
+done
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

@@ -1,0 +1,48 @@
+import std_pkg::*;
+import addr_reg_pkg::*;
+buffer hb_s { addr_handle_t h; rand bit[32] tag; }
+component pss_top {
+    transparent_addr_space_c<> mem;
+    pool hb_s hp;
+    bind hp *;
+    exec init_down {
+        transparent_addr_region_s<> r;
+        r.addr = 0x100; r.size = 0x30; r.tag = "r";
+        (void)mem.add_region(r);
+    }
+    action fill_a {
+        output hb_s out;
+        rand transparent_addr_claim_s<> c;
+        constraint { c.size == 16; c.alignment == 16; }
+        exec body {
+            out.h = make_handle_from_claim(c);
+            write32(out.h, out.tag);
+            message(LOW, "fill addr=0x%x tag=0x%x", (bit[32])addr_value(out.h), out.tag);
+        }
+    }
+    action use_a {
+        input hb_s src;
+        exec body {
+            message(LOW, "use addr=0x%x tag=0x%x got=0x%x", (bit[32])addr_value(src.h), src.tag, read32(src.h));
+        }
+    }
+    // inferred / implicit binding: works
+    action pick_a { activity { do fill_a; do use_a; } }
+    // explicit bind
+    action bind_a {
+        activity {
+            f: do fill_a;
+            u: do use_a;
+            bind f.out u.src;
+        }
+    }
+    // explicit bind, but the handle constrained? (n/a) -- tag only
+    action bindtag_a {
+        activity {
+            f: do fill_a;
+            u: do use_a;
+            bind f.out u.src;
+            // nothing else
+        }
+    }
+}

@@ -1,0 +1,66 @@
+// I1: claims from a transparent address space over the bench's two data RAMs
+// (dma_platform_ij.py: if0 RAM at 0x0, if1 RAM at 0x8000). Size and
+// alignment constraints, make_handle_from_claim, addr_value, write then read
+// back, and parallel claims that must not overlap.
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+// The master port a RAM is reached through: 0 = if0, 1 = if1.
+struct mem_trait_s : addr_trait_s {
+    rand bit port;
+}
+
+extend component pss_top {
+    transparent_addr_space_c<mem_trait_s> mem;
+
+    exec init_down {
+        transparent_addr_region_s<mem_trait_s> m0;
+        transparent_addr_region_s<mem_trait_s> m1;
+        m0.addr = 0x0;    m0.size = 0x8000; m0.tag = "m0"; m0.trait.port = 0;
+        m1.addr = 0x8000; m1.size = 0x8000; m1.tag = "m1"; m1.trait.port = 1;
+        (void)mem.add_region(m0);
+        (void)mem.add_region(m1);
+    }
+
+    action fill_check_a {
+        rand transparent_addr_claim_s<mem_trait_s> buf;
+        rand bit[8] words;
+        rand bit[8] align_log2;
+        constraint {
+            words in [1..16];
+            align_log2 in [2..8];
+            buf.size == words * 4;
+            buf.alignment == (1 << align_log2);
+        }
+        exec body {
+            addr_handle_t h;
+            bit[32] a;
+            bit[32] v;
+            bit[32] al = (1 << align_log2);
+            bit[32] sz = buf.size;
+            bit[32] bad = 0;
+            h = make_handle_from_claim(buf);
+            a = (bit[32])addr_value(h);
+            message(LOW, "I1 claim addr=0x%x size=%d align=%d", a, sz, al);
+            repeat (i : words) {
+                write32(make_handle_from_handle(h, 4 * i), 0xA5000000 | (a + 4 * i));
+            }
+            repeat (i : words) {
+                v = read32(make_handle_from_handle(h, 4 * i));
+                if (v != (0xA5000000 | (a + 4 * i))) { bad = bad + 1; }
+            }
+            message(LOW, "I1 readback addr=0x%x bad=%d", a, bad);
+        }
+    }
+
+    action i1_a {
+        activity {
+            parallel {
+                do fill_check_a;
+                do fill_check_a;
+                do fill_check_a;
+                do fill_check_a;
+            }
+        }
+    }
+}

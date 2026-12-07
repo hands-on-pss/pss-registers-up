@@ -1,0 +1,23 @@
+// B3: select channel n's register group with n known only at run time.
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    function void set_src(bit[8] ch, bit[32] a) {
+        dma.regs.bank[ch].adr0.write_val(a);
+    }
+
+    action b3_a {
+        rand bit[8] ch;
+        constraint { ch in [0..3]; }
+        exec body {
+            message(LOW, "B3 ch=%d", ch);
+            comp.dma.regs.bank[ch].adr1.write_val(0xD0 + ch);
+            comp.set_src(ch, 0x50 + ch);
+        }
+    }
+}

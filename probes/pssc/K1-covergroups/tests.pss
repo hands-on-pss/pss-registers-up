@@ -1,0 +1,14 @@
+// K1 report path before pssc P2.4 (bug 35): pssc test ran the lab's scenario
+// as a pssunit test so --cov could write the covergroup counts. run-cov.sh
+// now uses pssc run --cov on pss_top::k1_a; this wrapper is kept for reference.
+import std_pkg::*;
+import pssunit_pkg::*;
+
+component k1_tests_c : fixture_c {
+    pss_top top;
+    action t_k1 : test_a {
+        activity {
+            repeat (8) { do pss_top::xfer_a; }
+        }
+    }
+}

@@ -1,0 +1,3 @@
+#!/bin/bash
+# as J1c; the permanent block stays live after its use
+USES=1 BIGS=3 exec "$(dirname "$0")/../J1c-claim-lifetime/check" "$@"

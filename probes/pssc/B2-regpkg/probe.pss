@@ -1,0 +1,27 @@
+// B2: the generated wb_dma register package compiles unedited, and a
+// register access through it lands at the RDL offset.
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    action b2_a {
+        exec body {
+            // bank[1].adr0 is at 0x20*2 + 0x8 = 0x48
+            comp.dma.regs.bank[1].adr0.write_val(0x1234_5678);
+            // bank[1].sz at 0x44; a struct-form write: tot_sz=16, chk_sz=4
+            wb_dma_sz_s sz;
+            sz.tot_sz = 16;
+            sz.chk_sz = 4;
+            comp.dma.regs.bank[1].sz.write(sz);
+            // global csr at 0x0: read-modify-write of PAUSE
+            wb_dma_gcsr_s g = comp.dma.regs.csr.read();
+            g.pause = 1;
+            comp.dma.regs.csr.write(g);
+            message(LOW, "B2 done");
+        }
+    }
+}

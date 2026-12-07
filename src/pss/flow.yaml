@@ -20,6 +20,17 @@ fragment:
   - name: pss-src
     uses: pss.FileSet
 
+  # The platform's part of the model: the root component's declaration (and,
+  # as the bench grows hooks, the imports it serves) without any lab's
+  # actions. The bench's typed package is generated from this alone
+  # (tests/uvm `pss-plat-api`), so it is built once and every lab's image
+  # loads into it.
+  - name: pss-plat-src
+    uses: std.FileSet
+    with:
+      type: pssSource
+      include: [pss_top.pss]
+
   # PSS -> SystemVerilog classes solved by the SV solver (pssc target
   # `sv-native`). The defaults are the ones this project wants and are left
   # unstated: `projection: oo_api` (the export API + factory, rather than a

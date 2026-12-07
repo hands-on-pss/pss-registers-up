@@ -1,0 +1,55 @@
+// E1: the activity statements chapter 6 teaches. Every traversal is a step_a
+// tagged with an id; `check` reads the order of the ids: sequence, parallel
+// (both branches before what follows), repeat (count and index), foreach,
+// replicate, and if (its branch agreeing with the solved selector). match is
+// E1b.
+import std_pkg::*;
+
+component pss_top {
+
+    action step_a {
+        rand bit[32] id;
+        rand bit[32] v;
+        exec body {
+            bit[32] i = id, x = v;
+            message(LOW, "E1 id=%d v=%d", i, x);
+        }
+    }
+
+    action e1_a {
+        rand bit[1] pick;
+        rand bit[32] vals[3];
+        constraint { vals[0] == 50; vals[1] == 51; vals[2] == 52; }
+
+        activity {
+            sequence {
+                do step_a with { id == 1; };
+                do step_a with { id == 2; };
+            }
+            parallel {
+                do step_a with { id == 10; };
+                do step_a with { id == 11; };
+            }
+            do step_a with { id == 20; };
+            repeat (3) {
+                do step_a with { id == 30; };
+            }
+            repeat (i : 3) {
+                do step_a with { id == 40 + i; };
+            }
+            foreach (e : vals) {
+                do step_a with { id == e; };
+            }
+            replicate (2) {
+                do step_a with { id == 60; };
+            }
+            if (pick == 1) {
+                do step_a with { id == 71; };
+            } else {
+                do step_a with { id == 72; };
+            }
+            do step_a with { id == 73; v == pick; };
+            // match: E1b (does not lower today)
+        }
+    }
+}

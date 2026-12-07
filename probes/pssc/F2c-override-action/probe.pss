@@ -1,0 +1,51 @@
+// F2c: `override action` in a derived component, and component-type
+// override (after LRM Example 61, 9.2.3.4). TrafficGen::send_a, traversed
+// with no instance named, runs on a PCIe or a USB instance, and the
+// instance's override action is the one that runs; PCIe::send_a also takes
+// the base's constraint. pss_top's override block turns its `TrafficGen g`
+// into a USB (a component-type override under a component: legal).
+import std_pkg::*;
+
+component TrafficGen {
+    action send_a {
+        rand bit[8] n;
+        constraint n in [1..64];
+        exec body {
+            bit[32] v = n;
+            message(LOW, "F2c TrafficGen n=%d", v);
+        }
+    }
+}
+
+component PCIe : TrafficGen {
+    override action send_a {
+        exec body {
+            bit[32] v = n;
+            message(LOW, "F2c PCIe n=%d", v);
+        }
+    }
+}
+
+component USB : TrafficGen {
+    override action send_a {
+        exec body {
+            bit[32] v = n;
+            message(LOW, "F2c USB n=%d", v);
+        }
+    }
+}
+
+component pss_top {
+    override { type TrafficGen with USB; }
+    PCIe       pc1;
+    TrafficGen g;      // a USB, by the override
+
+    action f2c_a {
+        activity {
+            repeat (8) {
+                do TrafficGen::send_a;
+            }
+            do PCIe::send_a with { n > 60; };
+        }
+    }
+}

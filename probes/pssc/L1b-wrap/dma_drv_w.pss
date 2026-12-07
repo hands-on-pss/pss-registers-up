@@ -1,0 +1,26 @@
+// L1b-wrap: L1b's driver over the peakrdl wrapper (P4 W3). The register
+// group is reached through wb_dma_regs_wrapper_c, whose exec init_up binds
+// it at 0x10000000; dma_init takes no base.
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component dma_drv_c {
+    wb_dma_regs_wrapper_c w;
+
+    // Start a copy on channel ch and poll DONE; return the final csr.
+    function bit[32] copy(bit[32] ch, bit[32] src, bit[32] dst, bit[32] words) {
+        bit[32] csr;
+        w.regs.bank[ch].sz.write_val(words);
+        w.regs.bank[ch].adr0.write_val(src);
+        w.regs.bank[ch].adr1.write_val(dst);
+        // CH_EN | INC_DST | INC_SRC
+        w.regs.bank[ch].csr.write_val(0x19);
+        csr = w.regs.bank[ch].csr.read_val();
+        while ((csr & 0x800) == 0) {
+            csr = w.regs.bank[ch].csr.read_val();
+        }
+        return csr;
+    }
+}

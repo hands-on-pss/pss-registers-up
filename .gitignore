@@ -236,3 +236,8 @@ docs/notes/
 # ci/run.sh: its ivpm venv and the collected reports.
 .ci-venv/
 ci-reports/
+
+# Node tooling installed locally (not part of the lab).
+/node_modules
+# The work-packet file that drove this setup.
+/*.wp.md

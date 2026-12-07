@@ -1,0 +1,29 @@
+#!/bin/bash
+# Live blocks never overlap; each consumer reads its producer's tag; a block
+# is live from its alloc to the use that names its tag. Counts: 7 uses, 1 big.
+# Shared by J1c, J1d, J1e (USES, BIGS, PERM from the environment).
+out=$1
+awk -v want_use="${USES:-7}" -v want_big="${BIGS:-1}" '
+function hit(a, s,   t) {
+    for (t in lo) if (a < hi[t] && lo[t] < a + s) return t
+    return ""
+}
+/^L alloc / { split($3, x, "="); split($4, y, "="); split($5, z, "=")
+    a = strtonum(x[2]); s = y[2]; t = z[2]
+    if ((o = hit(a, s)) != "") { printf "alloc 0x%x overlaps live tag %s\n", a, o; bad = 1 }
+    lo[t] = a; hi[t] = a + s; at[t] = a; next }
+/^L use / { split($3, x, "="); split($4, y, "="); split($5, z, "=")
+    t = y[2]; nu++
+    if (z[2] != t) { printf "use of tag %s read %s\n", t, z[2]; bad = 1 }
+    if (!(t in lo)) { printf "use of tag %s not allocated\n", t; bad = 1 }
+    else if (strtonum(x[2]) != at[t]) { printf "use of tag %s at 0x%x, allocated at 0x%x\n", t, strtonum(x[2]), at[t]; bad = 1 }
+    if (!(t in perm)) delete lo[t]
+    next }
+/^L perm / { split($3, y, "="); perm[y[2]] = 1; next }
+/^L big / { split($3, x, "="); split($4, y, "="); nb++
+    a = strtonum(x[2]); s = y[2]
+    if ((o = hit(a, s)) != "") { printf "big 0x%x overlaps live tag %s\n", a, o; bad = 1 }
+    next }
+END { if (nu != want_use || nb != want_big) { printf "uses %d, bigs %d; want %d, %d\n", nu, nb, want_use, want_big; bad = 1 }
+      exit bad }' "$out" || exit 1
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

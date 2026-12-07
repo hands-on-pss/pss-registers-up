@@ -1,0 +1,12 @@
+#!/bin/bash
+# 300 selects: tags 1 and 3 only, about 1:3; never 2 (infeasible) or 4 (guard).
+out=$1
+read -r n1 n2 n3 n4 <<<"$(awk '/^E3 tag=/ { split($2, t, "="); n[t[2]]++ }
+    END { print n[1]+0, n[2]+0, n[3]+0, n[4]+0 }' "$out")"
+tot=$((n1 + n2 + n3 + n4))
+[ $tot = 300 ] || { echo "$tot traversals, want 300 (tags: $n1 $n2 $n3 $n4)"; exit 1; }
+[ $n2 = 0 ] || { echo "infeasible branch taken $n2 times"; exit 1; }
+[ $n4 = 0 ] || { echo "guarded-off branch taken $n4 times"; exit 1; }
+# A:C weighted 1:3, so A is 75 of 300 (sd 7.5)
+[ $n1 -ge 45 ] && [ $n1 -le 105 ] || { echo "weights: A $n1, C $n3; want about 75:225"; exit 1; }
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

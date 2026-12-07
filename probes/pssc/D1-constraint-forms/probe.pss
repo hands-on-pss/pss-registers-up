@@ -1,0 +1,53 @@
+// D1: the constraint forms chapter 5 teaches, each honoured by the solver.
+// One run solves each action many times (repeat); `check` reads the printed
+// values: implication, dist frequencies, soft (honoured, and yielding to a
+// hard constraint), default (honoured, and `default disable` in a subtype),
+// foreach over a fixed array, and unique.
+import std_pkg::*;
+
+component pss_top {
+
+    action cfg_a {
+        rand bit[12] tot_sz;
+        rand bit[9]  chk_sz;
+        rand bit[1]  inc_src;
+        rand bit[1]  inc_dst;
+        rand bit[3]  prio;
+        rand bit[2]  xmode;
+        rand bit[4]  chs[3];
+        string tag = "base";
+
+        constraint tot_sz in [1..256];
+        // implication: a fixed source moves at most 16 words
+        constraint inc_src == 0 -> tot_sz <= 16;
+        // before the dist: a foreach after a dist block is refused (D1b)
+        constraint { foreach (chs[i]) { chs[i] in [0..3]; } }
+        // dist: 0 a quarter, 1..6 a quarter between them, 7 half
+        constraint { dist prio in [ 0 := 1, 1..6 :/ 1, 7 := 2 ]; }
+        constraint { soft chk_sz == 8; }
+        constraint default xmode == 1;
+        constraint unique { chs[0], chs[1], chs[2] };
+
+        exec body {
+            // bit[32] copies: a bit[N] field prints signed (B4)
+            bit[32] t = tot_sz, k = chk_sz, is = inc_src, id = inc_dst;
+            bit[32] p = prio, m = xmode, c0 = chs[0], c1 = chs[1], c2 = chs[2];
+            message(LOW, "D1 %s tot=%d chk=%d isrc=%d idst=%d prio=%d mode=%d chs=%d,%d,%d",
+                    tag, t, k, is, id, p, m, c0, c1, c2);
+        }
+    }
+
+    action free_a : cfg_a {
+        constraint default disable xmode;
+        exec pre_solve { tag = "free"; }
+    }
+
+    action d1_a {
+        activity {
+            repeat (400) { do cfg_a; }
+            // soft yields to a hard constraint (a default doesn't: D1c)
+            repeat (20) { do cfg_a with { chk_sz == 4; }; }
+            repeat (100) { do free_a; }
+        }
+    }
+}

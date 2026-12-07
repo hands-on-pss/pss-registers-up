@@ -87,16 +87,35 @@ package:
       src: ivpm.yaml
       url: https://edapack.github.io/ivpm.yaml
       dep-set: verilator
+    # 0.5.0: the C engine at pyvm parity and the UVM bench on it over DPI-C.
     - name: pssc
       src: pypi
+      version: ">=0.5.0"
     - name: dv-flow-mgr
-      src: pypi
+      url: https://github.com/dv-flow/dv-flow-mgr.git
+      dep-set: default-dev
     - name: dv-flow-libhdlsim
-      src: pypi
+      url: https://github.com/dv-flow/dv-flow-libhdlsim.git
+      dep-set: default-dev
+    # From git, like the other dv-flow packages above: the PyPI releases predate
+    # `pss.FileSet` (src/pss/flow.yaml) and `rdl.Export` (src/rdl/flow.yaml).
     - name: dv-flow-libpss
-      src: pypi
+      url: https://github.com/dv-flow/dv-flow-libpss.git
+      dep-set: default-dev
     - name: dv-flow-librdl
-      src: pypi
+      url: https://github.com/dv-flow/dv-flow-librdl.git
+      dep-set: default-dev
+    # pyhdl-if: how the simulation embeds pssc's Python VM (pss_run_vseq; the
+    # pyhdl_if.sv package and libpyhdl_if.so). `deps: skip`: its manifest is a
+    # developer environment. It builds a C extension from source without build
+    # isolation, so its setup_requires are listed here (ivpm is already present).
+    - { name: pcpp, src: pypi }
+    - { name: cxxheaderparser, src: pypi }
+    - { name: cython, src: pypi }
+    - { name: setuptools_scm, src: pypi }
+    - name: pyhdl-if
+      url: https://github.com/fvutils/pyhdl-if.git
+      deps: skip
     # Not published on PyPI -- fetch from git, `deps: skip` for the same reason
     # as dv-flow-libproject below. flow.yaml imports `hdllint` for lint-rtl.
     - name: dv-flow-libhdllint

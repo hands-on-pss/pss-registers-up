@@ -1,0 +1,30 @@
+// B4: register access forms: write_val, read_val, struct write, struct read.
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    action b4_a {
+        exec body {
+            bit[32] v;
+            wb_dma_csr_s csr;
+            comp.dma.regs.bank[0].am0.write_val(0xFFFF_0000);
+            v = comp.dma.regs.bank[0].am0.read_val();
+            message(LOW, "B4 read_val=0x%x", v);
+            csr.inc_src = 1;
+            csr.inc_dst = 1;
+            csr.prio = 3;
+            comp.dma.regs.bank[0].csr.write(csr);
+            csr = comp.dma.regs.bank[0].csr.read();
+            message(LOW, "B4 prio=%d inc_src=%d", csr.prio, csr.inc_src);
+            if (csr.inc_src == 1) { message(LOW, "B4 inc_src==1"); }
+            v = csr.inc_src;
+            message(LOW, "B4 as bit[32]=%d", v);
+            csr.prio = 7;
+            message(LOW, "B4 prio7=%d", csr.prio);
+        }
+    }
+}

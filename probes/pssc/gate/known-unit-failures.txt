@@ -1,0 +1,21 @@
+# Unit failures known on main in this environment (2026-11-29, pssc 260bc70, be-bc c0dfe46).
+# test_pssunit_pytest_plugin: other pytest plugins in packages/python.
+# (P0.4 fixed the 8 test_bc_lists cases and test_release_zbc.)
+tests/unit/test_pssunit_pytest_plugin.py::test_inert_without_pssunit_paths
+tests/unit/test_pssunit_pytest_plugin.py::test_pss_tests_are_items
+tests/unit/test_pssunit_pytest_plugin.py::test_a_node_id_selects_one_test
+# step 50 (x50b): fail on main too / not from our changes.
+# Missing generated, git-ignored docs/pss-features.md (docs build makes it):
+tests/unit/test_doc_references.py::test_every_doc_reference_resolves[docs/conf.py]
+tests/unit/test_doc_references.py::test_every_doc_reference_resolves[docs/index.rst]
+tests/unit/test_doc_references.py::test_every_doc_reference_resolves[docs/research/research_notes/PSS debug excitement kit/pssc_existing_assets.md]
+tests/unit/test_doc_references.py::test_every_doc_reference_resolves[tests/unit/test_doc_pss_features.py]
+# Fails alone on main:
+tests/unit/ir/test_ir_types.py::test_a_type_with_no_ir_form_is_refused_with_its_line[typedef bit[8] b_t;-a typedef in component 'pss_top' is not supported yet]
+# Pass alone; in the suite an earlier test loads another pssvm_dpi_shim (no attribution_line).
+# Re-checked step 51 with the dv-solve build fixed: still fail in the suite (x51u), pass alone.
+tests/unit/test_c_engine_catalog.py::test_hashes_match_pyvm[small]
+tests/unit/test_c_engine_catalog.py::test_hashes_match_pyvm[wb]
+tests/unit/test_c_engine_claims.py::test_report_blames_the_claim_owner_as_pyvm
+tests/unit/test_c_engine_stims.py::test_in_flight_ids_match_pyvm[par]
+tests/unit/test_c_engine_stims.py::test_in_flight_ids_match_pyvm[seq]

@@ -1,0 +1,13 @@
+// F2b: an action-type override in a component applies to no field, and LRM
+// 17.5 makes it an error. (The legal place is an action's override block, F2.)
+import std_pkg::*;
+
+component pss_top {
+    override { type w_a with w_x; }
+    action w_a { exec body { message(LOW, "F2b w_a"); } }
+    action w_x : w_a { exec body { message(LOW, "F2b w_x"); } }
+    action f2b_a {
+        w_a p;
+        activity { p; }
+    }
+}

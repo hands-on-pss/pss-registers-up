@@ -1,0 +1,14 @@
+// A4: export-action field overrides from the bench (+pss_run=a4_a:sz=7,ch=2).
+import std_pkg::*;
+
+component pss_top {
+    action a4_a {
+        rand bit[12] sz;
+        rand bit[8]  ch;
+        constraint { sz in [1..64]; ch in [0..3]; }
+        exec body {
+            bit[32] s = sz, c = ch;
+            message(LOW, "A4 sz=%d ch=%d", s, c);
+        }
+    }
+}

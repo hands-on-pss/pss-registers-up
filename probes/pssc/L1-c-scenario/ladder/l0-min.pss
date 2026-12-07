@@ -1,0 +1,4 @@
+component pss_top {
+    action A { rand bit[8] v; constraint { v > 10; v < 20; } }
+    action Top { activity { do A; do A; } }
+}

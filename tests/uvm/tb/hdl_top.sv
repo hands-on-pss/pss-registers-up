@@ -59,6 +59,9 @@ module hdl_top;
     // instantiated via chN_conf[0] (the "EN"/exists bit; chXX_conf = {CBUF,ED,ARS,
     // EN}). The RTL defaults only ch0_conf=4'h1, so enable ch0..ch3 (harmless for
     // sw_copy, which uses channel 0 only; required by the arbitration scenario).
+    // ED (bit 2) as well, so a channel can run an external descriptor list
+    // (CSR USE_ED; the chapter 10 cases): 4'h5. A channel without USE_ED set
+    // behaves as before.
     //
     // ch_count MUST AGREE with `-P NUM_CH=4` on the `ral` export in
     // src/rdl/flow.yaml -- the same device parameter told separately to the RTL
@@ -68,7 +71,7 @@ module hdl_top;
     // distinct priorities (0..3) in CSR[15:13] needs the full 3-bit field, so
     // use 8 levels (2'h2).
     wb_dma_top #(.ch_count(4), .pri_sel(2'h2),
-                 .ch0_conf(4'h1), .ch1_conf(4'h1), .ch2_conf(4'h1), .ch3_conf(4'h1)) dut (
+                 .ch0_conf(4'h5), .ch1_conf(4'h5), .ch2_conf(4'h5), .ch3_conf(4'h5)) dut (
         .clk_i(clk), .rst_i(rst),
         // IF0 slave / CPU register port (data on wb0m_data_*)
         .wb0m_data_i(h_dat_w), .wb0m_data_o(h_dat_r), .wb0_addr_i(h_adr),
@@ -111,8 +114,10 @@ module hdl_top;
         .adr(m1_adr), .dat_w(m1_dat_w), .dat_r(m1_dat_r),
         .sel(m1_sel), .cyc(m1_cyc), .stb(m1_stb), .we(m1_we), .ack(m1_ack), .err(m1_err));
 
-    // inta_o/intb_o are driven by the DUT and observed by nobody: completion is
-    // detected by polling INT_SRC_A/B through the RAL, which the register model
-    // states is free of read side effects. Tapping the PINS (a fwvip-gpio monitor
-    // on {intb, inta}) is the planned next step -- see docs §9 D1 / M5.
+    // The interrupt pins, for the class side (hvl_top publishes this as "irq").
+    // The hand-written vseqs still detect completion by polling INT_SRC_A/B
+    // through the RAL; pss_run_vseq delivers inta to the PSS model's handler.
+    // A fwvip-gpio monitor on {intb, inta} remains the fuller option -- see
+    // docs §9 D1 / M5.
+    wb_dma_irq_if u_irq (.clk(clk), .inta(inta), .intb(intb));
 endmodule

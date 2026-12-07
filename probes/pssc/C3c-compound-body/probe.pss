@@ -1,0 +1,13 @@
+// C3c: an exec body in a compound action. LRM 22.1.3: body is for atomic
+// actions only, so this should be refused; C3 found pssc drops it silently.
+import std_pkg::*;
+
+component pss_top {
+    action leaf_a {
+        exec body { message(LOW, "C3c leaf"); }
+    }
+    action c3c_a {
+        exec body { message(LOW, "C3c compound body"); }
+        activity { do leaf_a; }
+    }
+}

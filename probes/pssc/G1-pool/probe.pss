@@ -1,0 +1,51 @@
+// G1: a channel pool sized by a constant and bound to the component; lock vs
+// share. Four lockers in parallel must get four distinct channels; sharers of
+// the one-instance PAUSE pool run together; a locker of PAUSE (pause_a) runs
+// after them, in sequence.
+import std_pkg::*;
+
+const int NUM_CH = 4;
+
+resource chan_r {}
+resource pause_r {}
+
+component pss_top {
+    pool [NUM_CH] chan_r chans;
+    bind chans *;
+    pool [1] pause_r pause;
+    bind pause *;
+
+    action use_a {
+        lock  chan_r  ch;
+        share pause_r p;
+        exec body {
+            bit[32] id = ch.instance_id;
+            bit[32] pid = p.instance_id;
+            message(LOW, "G1 use ch=%d pause=%d", id, pid);
+        }
+    }
+
+    action pause_a {
+        lock pause_r p;
+        exec body {
+            bit[32] pid = p.instance_id;
+            message(LOW, "G1 pause=%d", pid);
+        }
+    }
+
+    action g1_a {
+        activity {
+            parallel {
+                do use_a;
+                do use_a;
+                do use_a;
+                do use_a;
+            }
+            do pause_a;
+            parallel {
+                do use_a;
+                do use_a;
+            }
+        }
+    }
+}

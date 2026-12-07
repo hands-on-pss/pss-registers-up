@@ -1,0 +1,79 @@
+// F2: override blocks in actions [ch 7] (LRM 17.5, after Example 254). Each
+// subtype's body prints its name, so the line shows which type the field
+// became. top_a: an instance override beats a type override in the same
+// container (rule b). top_x_a: a derived action's overrides replace its
+// base's. outer_a: the override highest in the containment tree wins, even a
+// type override over an inner instance override (rule a). late_a: of two
+// type overrides in one block, the later wins (rule c).
+import std_pkg::*;
+
+component pss_top {
+    action w_a  { exec body { message(LOW, "F2 w_a"); } }
+    action w_x  : w_a { exec body { message(LOW, "F2 w_x"); } }
+    action w_x2 : w_x { exec body { message(LOW, "F2 w_x2"); } }
+    action w_x3 : w_x { exec body { message(LOW, "F2 w_x3"); } }
+    action w_x4 : w_x { exec body { message(LOW, "F2 w_x4"); } }
+
+    // marks which traversal the next two lines belong to
+    action mark_a {
+        rand bit[8] k;
+        exec body { bit[32] v = k; message(LOW, "F2 mark %d", v); }
+    }
+
+    action xlator_a {
+        w_a p;
+        w_a q;
+        activity {
+            p;
+            q;
+        }
+    }
+
+    action top_a {
+        override {
+            type w_a with w_x;
+            instance xl.p with w_x2;
+        }
+        xlator_a xl;
+        activity { xl; }
+    }
+
+    action top_x_a : top_a {
+        override {
+            type w_a with w_x4;
+            instance xl.p with w_x3;
+        }
+        // top_a's activity, spelled out: pssc runs no inherited activity (F1d)
+        activity { xl; }
+    }
+
+    action outer_a {
+        override { type w_a with w_x3; }
+        top_a t;
+        activity { t; }
+    }
+
+    action late_a {
+        override {
+            type w_a with w_x2;
+            type w_a with w_x4;
+        }
+        xlator_a xl;
+        activity { xl; }
+    }
+
+    action f2_a {
+        activity {
+            do mark_a with { k == 1; };
+            do xlator_a;   // no override: w_a w_a
+            do mark_a with { k == 2; };
+            do top_a;      // w_x2 w_x
+            do mark_a with { k == 3; };
+            do top_x_a;    // w_x3 w_x4
+            do mark_a with { k == 4; };
+            do outer_a;    // w_x3 w_x3
+            do mark_a with { k == 5; };
+            do late_a;     // w_x4 w_x4
+        }
+    }
+}

@@ -27,6 +27,13 @@ package wb_dma_tests_pkg;
     import zsp_rt_pkg::*;
     import zsp_gen_pkg::*;
 
+    // The pssvm runtime (pssc's Python VM over pyhdl-if), and the platform's
+    // typed package generated from it (`pss-plat-api`), for pss_run_vseq.
+    import zsp_rt_bc_pkg::*;
+    import pssvm_pkg::*;
+    import pssc_reg_pkg::addr_handle_t;
+    import pss_top_rt_pkg::*;
+
     // device API
     `include "wb_dma_base_seq.svh"
 
@@ -41,6 +48,7 @@ package wb_dma_tests_pkg;
     `include "wb_dma_arb_vseq.svh"
     `include "wb_dma_err_vseq.svh"
     `include "pss_hello_world_vseq.svh"
+    `include "pss_run_vseq.svh"
 
     // test categories
     `include "wb_dma_base_test.svh"

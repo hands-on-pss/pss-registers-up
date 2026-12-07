@@ -1,0 +1,13 @@
+#!/bin/bash
+# The first four use lines (one parallel) name four distinct channels in 0..3;
+# every channel and pause id is in range; the pause line is the fifth line.
+out=$1
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }
+first=$(grep "^G1 use" "$out" | head -4 | sed 's/.*ch=\([0-9-]*\).*/\1/' | sort -u | tr '\n' ' ')
+n=$(echo $first | wc -w)
+[ "$n" = 4 ] || { echo "parallel lockers share a channel: $first"; exit 1; }
+for c in $first; do [ "$c" -ge 0 ] && [ "$c" -lt 4 ] || { echo "channel $c out of range"; exit 1; }; done
+grep "^G1 " "$out" | sed -n 5p | grep -q "^G1 pause=0" || { echo "pause not fifth: $(grep '^G1 ' "$out" | sed -n 5p)"; exit 1; }
+[ "$(grep -c '^G1 use' "$out")" = 6 ] || { echo "expected 6 use lines"; exit 1; }
+grep "^G1 use" "$out" | grep -qv "pause=0$" && { echo "share id not 0"; exit 1; }
+exit 0

@@ -1,0 +1,7 @@
+#!/bin/bash
+out=$1
+grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }
+p=$(sed -n 's/^G1d attr ch=[0-9]* prio=\([0-9-]*\)/\1/p' "$out"); [ -n "$p" ] && [ "$p" -gt 4 ] || { echo "attr prio=$p"; exit 1; }
+read -r a b <<< "$(sed -n 's/^G1d pair //p' "$out")"
+[ -n "$b" ] && [ "$a" != "$b" ] && [ "$a" != 3 ] && [ "$b" != 3 ] || { echo "pair $a $b overlaps itself or the pick of 3"; exit 1; }
+grep -q "^G1d pick ch=3 want=3" "$out" && grep -q "^G1d pick ch=2 want=2" "$out" || { echo "picks: $(grep '^G1d pick' "$out" | tr '\n' ';')"; exit 1; }

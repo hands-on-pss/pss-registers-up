@@ -1,0 +1,25 @@
+// B1: read and write raw memory through a transparent address space.
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+component pss_top {
+    transparent_addr_space_c<> sys_mem;
+    addr_handle_t ram;
+
+    exec init_up {
+        transparent_addr_region_s<> r;
+        r.addr = 0x2000_0000;
+        r.size = 0x1000;
+        ram = sys_mem.add_nonallocatable_region(r);
+    }
+
+    action b1_a {
+        exec body {
+            bit[32] v;
+            write32(make_handle_from_handle(comp.ram, 0x10), 0xCAFE_F00D);
+            write8(make_handle_from_handle(comp.ram, 0x20), 0x5A);
+            v = read32(make_handle_from_handle(comp.ram, 0x10));
+            message(LOW, "B1 v=0x%x", v);
+        }
+    }
+}

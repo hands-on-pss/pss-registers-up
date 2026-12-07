@@ -1,0 +1,61 @@
+// J1e: a permanent claim in a buffer (LRM 24.8.5): the inferred producer's
+// claim outlives its consumer, to the end of the test. The region holds two
+// 16-byte blocks; after the use, tmp_a claims in sequence must always take
+// the other block.
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+buffer mem_b {
+    rand transparent_addr_claim_s<> mem;
+    rand bit[32] tag;
+    constraint { mem.size == 16; mem.alignment == 16; }
+}
+
+component pss_top {
+    transparent_addr_space_c<> mem;
+    pool mem_b mem_p;
+    bind mem_p *;
+
+    exec init_down {
+        transparent_addr_region_s<> r;
+        r.addr = 0x100; r.size = 0x20; r.tag = "r";
+        (void)mem.add_region(r);
+    }
+
+    action fill_a {
+        output mem_b out;
+        // a default, not a hard constraint: the library has `default permanent
+        // == false`, and a default is hard (LRM 13.1.11, D1c)
+        constraint default out.mem.permanent == true;
+        exec body {
+            addr_handle_t h = make_handle_from_claim(out.mem);
+            write32(h, out.tag);
+            message(LOW, "L alloc addr=0x%x size=16 tag=0x%x", (bit[32])addr_value(h), out.tag);
+            message(LOW, "L perm tag=0x%x", out.tag);
+        }
+    }
+
+    action use_a {
+        input mem_b src;
+        exec body {
+            addr_handle_t h = make_handle_from_claim(src.mem);
+            bit[32] got = read32(h);
+            message(LOW, "L use addr=0x%x tag=0x%x got=0x%x", (bit[32])addr_value(h), src.tag, got);
+        }
+    }
+
+    action tmp_a {
+        rand transparent_addr_claim_s<> c;
+        constraint { c.size == 16; c.alignment == 16; }
+        exec body {
+            message(LOW, "L big addr=0x%x size=16", (bit[32])addr_value(make_handle_from_claim(c)));
+        }
+    }
+
+    action j1e_a {
+        activity {
+            do use_a;
+            repeat (3) { do tmp_a; }
+        }
+    }
+}

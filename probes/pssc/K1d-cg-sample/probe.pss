@@ -1,0 +1,9 @@
+// K1d: PSS has no explicit sample(); pssc should refuse cg.sample().
+import std_pkg::*;
+component pss_top {
+    action a {
+        rand bit[4] v;
+        covergroup { cp_v : coverpoint v; } cg;
+        exec body { cg.sample(); }
+    }
+}

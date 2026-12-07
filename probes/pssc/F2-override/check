@@ -1,0 +1,20 @@
+#!/usr/bin/env python3
+"""F2: the type each field became, per traversal (p, q pairs)."""
+import sys
+got, cur = {}, None
+for l in open(sys.argv[1]):
+    if l.startswith("F2 mark "): cur = int(l.split()[2]); got[cur] = []
+    elif l.startswith("F2 "): got.setdefault(cur, []).append(l.split()[1])
+want = ["w_a", "w_a",     # xlator_a, no override
+        "w_x2", "w_x",    # top_a: instance beats type
+        "w_x3", "w_x4",   # top_x_a: derived overrides replace the base's
+        "w_x3", "w_x3",   # outer_a: highest container wins
+        "w_x4", "w_x4"]   # late_a: later type override wins
+names = ["xlator_a", "top_a", "top_x_a", "outer_a", "late_a"]
+errs = []
+for k, n in enumerate(names):
+    g, w = got.get(k + 1), want[2*k:2*k+2]
+    if g != w: errs.append("%s: p,q = %s, want %s" % (n, g, w))
+if not any(l.startswith("PASS ") for l in open(sys.argv[1])): errs.append("no PASS line")
+if errs:
+    print("; ".join(errs)); sys.exit(1)

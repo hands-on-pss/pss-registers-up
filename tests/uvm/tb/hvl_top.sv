@@ -1,6 +1,6 @@
 // HVL top for the RTL UVM testbench. The DUT is the OpenCores wb_dma_top Verilog
 // RTL, instanced in hdl_top; this file is the class-side connection and nothing
-// else -- it seats the three virtual interfaces the env needs and calls
+// else -- it seats the virtual interfaces the env and vseqs need and calls
 // run_test().
 //
 // The register front door is bound with fwvip_wb_initiator_config_p, the
@@ -35,6 +35,9 @@ module hvl_top;
         // ports, published for backdoor peek/poke by wb_dma_mem_agent.
         uvm_config_db #(virtual wb_ram_slv #(32, 32))::set(null, "*", "ram0", hdl_top.u_ram0);
         uvm_config_db #(virtual wb_ram_slv #(32, 32))::set(null, "*", "ram1", hdl_top.u_ram1);
+
+        // The interrupt pins, for a vseq that serves them (pss_run_vseq).
+        uvm_config_db #(virtual wb_dma_irq_if)::set(null, "*", "irq", hdl_top.u_irq);
 
         // No sim time before run_test(): reset is released by the concurrent
         // initial in hdl_top; the first register access blocks on the bus until

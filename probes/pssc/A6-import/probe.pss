@@ -1,0 +1,24 @@
+// A6: the bench seam. A package-scope `target` import function, called
+// from a component function.
+import std_pkg::*;
+
+package bench_pkg {
+    import target function void bench_note(bit[32] v);
+}
+
+import bench_pkg::*;
+
+component pss_top {
+    function void note_twice(bit[32] v) {
+        bench_note(v);
+        bench_note(v + 1);
+    }
+
+    action a6_a {
+        rand bit[32] v;
+        constraint { v == 0x2a; }
+        exec body {
+            comp.note_twice(v);
+        }
+    }
+}
