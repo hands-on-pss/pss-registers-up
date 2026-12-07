@@ -39,7 +39,9 @@ package:
     # transactors even though no bench class references it (the bench binds the
     # virtual-interface specialization of the initiator config; see hvl_top.sv).
     - { name: fw-proto-wb, url: https://github.com/featherweight-ip/fw-proto-wb.git, deps: skip }
-    - { name: fw-hdl, url: https://github.com/featherweight-hdl/fw-hdl.git, deps: skip }
+    # `type: raw`: fw-hdl's Python project now requires fw-hdl-fe-sv, which is
+    # not on PyPI, and nothing here imports it from Python.
+    - { name: fw-hdl, url: https://github.com/featherweight-hdl/fw-hdl.git, deps: skip, type: raw }
 
   - name: dev
     uses: [use, dev-skills]
