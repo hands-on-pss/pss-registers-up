@@ -54,6 +54,15 @@ if [ "${CI_SKIP_BOOTSTRAP:-0}" != "1" ]; then
         $sudo apt-get update -qq && $sudo apt-get install -y -qq direnv >/dev/null \
             || { echo "::error::could not install direnv"; exit 1; }
     fi
+    py_inc="$(python3 -c 'import sysconfig; print(sysconfig.get_paths()["include"])')"
+    if [ ! -f "$py_inc/Python.h" ]; then
+        # pyhdl-if generates its Python API from Python.h and dv-solve compiles
+        # against it; the runner images ship python3 without its headers.
+        sudo=""
+        [ "$(id -u)" = "0" ] || sudo="sudo"
+        $sudo apt-get update -qq && $sudo apt-get install -y -qq python3-dev >/dev/null \
+            || { echo "::error::could not install python3-dev"; exit 1; }
+    fi
     python3 -m venv .ci-venv \
         && .ci-venv/bin/pip install -q --upgrade pip ivpm \
         || { echo "::error::could not install ivpm"; exit 1; }
