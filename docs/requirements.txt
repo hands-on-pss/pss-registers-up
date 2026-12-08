@@ -1,0 +1,11 @@
+# What the docs site needs to build:  pip install -r docs/requirements.txt
+# Pinned to the versions the site is built and checked with locally.
+sphinx==9.2.0
+furo==2025.12.19
+myst-parser==5.2.0
+sphinx-copybutton==0.5.2
+sphinx-design==0.8.0
+sphinxcontrib-mermaid==2.1.1
+sphinx-pss==0.1.1
+pygments-pss==0.1.1
+sphinx-systemverilog==0.8.0

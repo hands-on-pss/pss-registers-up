@@ -15,7 +15,9 @@
 #
 # NOTHING HERE PUBLISHES. That is why there is no release-authority `gate` job
 # (see dvkit/forgejo-ops templates/). If a publish job is ever added, add the
-# gate with it, on both sides.
+# gate with it, on both sides. The one exception is pages.yml (GitHub only),
+# which deploys the docs site from main without a gate: the owner waived the
+# rule for the site.
 
 name: CI
 

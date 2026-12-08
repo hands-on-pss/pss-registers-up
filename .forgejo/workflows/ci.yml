@@ -13,7 +13,9 @@
 #
 # NOTHING HERE PUBLISHES. That is why there is no release-authority `gate` job
 # (see dvkit/forgejo-ops templates/). If a publish job is ever added, add the
-# gate with it, on both sides.
+# gate with it, on both sides. The one exception is .github/workflows/
+# pages.yml (GitHub only), which deploys the docs site from main without a
+# gate: the owner waived the rule for the site.
 #
 # FORGEJO RUNNER CONSTRAINTS -- measured on this instance, not assumed.
 #   * `ubuntu-latest` is catthehacker/ubuntu:act-22.04 with Python 3.10, and
