@@ -8,6 +8,10 @@ sys.path.insert(0, os.path.abspath("_ext"))
 project = "PSS Fundamentals, from the Registers Up"
 author = "Matthew Ballance"
 copyright = "2026, Matthew Ballance"
+# Version of the lab material (RELEASING.md). Main carries the next
+# release as .devN; the release commit sets the plain version.
+release = "1.0.0.dev0"
+version = "1.0"
 
 extensions = [
     "myst_parser",
@@ -71,7 +75,7 @@ pygments_style = "friendly"
 pygments_dark_style = "monokai"
 
 html_theme = "furo"
-html_title = "PSS from the Registers Up"
+html_title = f"PSS from the Registers Up {release}"
 html_static_path = ["_static"]
 html_theme_options = {
     "navigation_with_keys": True,

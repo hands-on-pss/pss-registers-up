@@ -9,10 +9,13 @@ reaches the testbench as generated code.
 the platform they build on, and a reference (the same pages are in `docs/`).
 
 The labs are in `labs/`, one directory per lab, each with a page in
-[docs/labs/](docs/labs/README.md) that says what it teaches, how to start it and
+[docs/labs/](docs/labs/index.md) that says what it teaches, how to start it and
 how to run it. They all build on one platform (`platform/`): the RTL, the
 register description, the UVM bench that runs a lab's PSS, and the dv-flow
 build that ties them together.
+
+**Version:** 1.0.0.dev0 (unreleased; see [CHANGES.md](CHANGES.md)). Releases
+are tags `vX.Y.Z`; check one out to get the tool versions it was tested with.
 
 ## Setup
 
