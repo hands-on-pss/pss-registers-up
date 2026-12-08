@@ -104,6 +104,9 @@ The origin of truth for this repository is Forgejo, not GitHub.
 | Clone (anonymous, read-only) | `https://git.dvkit.org/pss-hands-on/pss-registers-up.git` |
 | Issues and pull requests | <https://github.com/hands-on-pss/pss-registers-up> |
 
+Releases are tags `vX.Y.Z` that pin the tool versions; see
+[RELEASING.md](RELEASING.md).
+
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
