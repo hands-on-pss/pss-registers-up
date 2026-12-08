@@ -226,7 +226,7 @@ packages/
 rundir/
 
 # The UVM environment, not a Python virtualenv: exempt it from the `env/` rule above.
-!tests/uvm/env/
+!platform/*/env/
 # The project .envrc only sources the IVPM-generated packages/packages.envrc; `direnv allow` needs it.
 !/.envrc
 
@@ -241,3 +241,5 @@ ci-reports/
 /node_modules
 # The work-packet file that drove this setup.
 /*.wp.md
+
+/logs/

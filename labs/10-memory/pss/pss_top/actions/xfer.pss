@@ -1,0 +1,62 @@
+/**
+ * xfer -- Lab 10: a transfer between two claimed buffers.
+ *
+ * It claims a source and a destination buffer of `words` words from `mem`.
+ * Each claim's trait ties it to the RAM on the port the transfer reads
+ * (src_sel) or writes (dst_sel), so the solver places the buffer where the
+ * DMA can reach it on that port. The body fills the source through the
+ * model's view of memory, has the DMA copy it, and checks the destination
+ * word for word (`bad=0` in the log when every word arrived).
+ *
+ * As in lab 8 it locks a channel from the pool and shares PAUSE.
+ */
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action xfer {
+        lock  chan_r  ch;
+        share pause_r run;
+        rand bit[32] in [4..16] words;
+        rand bit src_sel;
+        rand bit dst_sel;
+        rand transparent_addr_claim_s<mem_trait_s> src_buf;
+        rand transparent_addr_claim_s<mem_trait_s> dst_buf;
+        // A tag the scenario sets, so the log says which `do` this was.
+        rand bit[32] tag;
+
+        constraint {
+            src_buf.size == words * 4;  src_buf.alignment == 4;
+            dst_buf.size == words * 4;  dst_buf.alignment == 4;
+            src_buf.trait.port == src_sel;
+            dst_buf.trait.port == dst_sel;
+        }
+
+        exec body {
+            addr_handle_t sh;
+            addr_handle_t dh;
+            bit[32] csr;
+            bit[32] v;
+            bit[32] bad = 0;
+            bit[32] id = ch.instance_id;
+            sh = make_handle_from_claim(src_buf);
+            dh = make_handle_from_claim(dst_buf);
+            message(LOW, "xfer %d: ch%d words=%d src=0x%x (if%d) dst=0x%x (if%d)",
+                tag, id, words, (bit[32])addr_value(sh), (bit[32])src_sel,
+                (bit[32])addr_value(dh), (bit[32])dst_sel);
+            repeat (i : words) {
+                write32(make_handle_from_handle(sh, 4 * i), (tag << 24) | i);
+            }
+            comp.start_on(id, comp.dma_addr(sh), src_sel,
+                          comp.dma_addr(dh), dst_sel, words);
+            csr = comp.chs[id].done.get();
+            repeat (i : words) {
+                v = read32(make_handle_from_handle(dh, 4 * i));
+                if (v != ((tag << 24) | i)) { bad = bad + 1; }
+            }
+            message(LOW, "xfer %d: ch%d checked bad=%d", tag, id, bad);
+        }
+    }
+}

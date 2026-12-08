@@ -1,2 +1,0 @@
-F1d xfer sz=40
-F1d xfer sz=

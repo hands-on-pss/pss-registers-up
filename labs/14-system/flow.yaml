@@ -1,0 +1,48 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 14: system. Two DMA engines on one bus (the system bench, platform/system), each with
+  # its own channel pool and interrupt line; lab 8's unit actions in a component held twice.
+  # The bench, the runtime and the platform PSS come from platform.Image and platform.SysCase
+  # (../../platform/flow.yaml). Run: `dfm run lab14.tests`.
+  name: lab14
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  # engine.pss first: system.pss names dma_engine_c.
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/engine.pss", "pss_top/actions/system.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [pss-src]
+    with: {exports: ["pss_top::two_engines"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: two_engines, action: two_engines, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.SysCase
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/engine.pss", "pss_top/actions/system.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [start]
+    with: {exports: ["pss_top::two_engines"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

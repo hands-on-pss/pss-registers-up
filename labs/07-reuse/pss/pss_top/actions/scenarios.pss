@@ -1,0 +1,34 @@
+/**
+ * scenarios -- Lab 7: the reused and derived actions, and overrides.
+ *
+ *   compound   copy_pair, copy_three and a short_xfer, each a single `do`
+ *   overrides  a copy_pair in which every xfer becomes a short_xfer (type
+ *              override), except `second`, which becomes a ch3_xfer
+ *              (instance override): neither copy_pair nor xfer changes
+ */
+import std_pkg::*;
+
+extend component pss_top {
+    action compound {
+        activity {
+            do route;
+            do copy_pair;
+            do copy_three;
+            do short_xfer;
+        }
+    }
+
+    action overrides {
+        // EXERCISE-BEGIN: every xfer in p a short_xfer, except p.second a ch3_xfer
+        override {
+            type xfer with short_xfer;
+            instance p.second with ch3_xfer;
+        }
+        // EXERCISE-END
+        copy_pair p;
+        activity {
+            do route;
+            p;
+        }
+    }
+}

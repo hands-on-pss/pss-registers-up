@@ -1,0 +1,71 @@
+/**
+ * dma -- Lab 8: lab 6's register sequences, and the two resource pools.
+ *
+ *   chans       the four DMA channels, as a pool of chan_r: an action that
+ *               locks one gets a channel no other running action holds,
+ *               and its instance_id (0..3) is the channel number
+ *   pause       the engine's global PAUSE bit, as a pool of one pause_r:
+ *               transfers share it, an action that sets PAUSE locks it
+ *
+ *   start_copy  program a channel and start it at a priority (CSR PRIO),
+ *               with its done and error interrupts enabled
+ *   notify_irq  the interrupt handler: for each channel pending in
+ *               INT_SRC_A, read its CSR (which clears the interrupt) and
+ *               hand the value to the action waiting on that channel
+ *
+ * The actions that use them are in xfer.pss; the scenarios are in
+ * scenarios.pss.
+ */
+import std_pkg::*;               // message()
+import sync_pkg::*;              // channel_c
+import addr_reg_pkg::*;          // reg_c
+import wb_dma_regs_pkg::*;       // register and struct types
+import wb_dma_regs_pkg_top::*;   // the block bound to its base
+
+// A DMA channel, and the right to have the engine running (PAUSE clear).
+// Neither has fields: what a resource gives the action is its instance_id.
+resource chan_r {}
+resource pause_r {}
+
+// One mailbox per channel: notify_irq puts the channel's CSR, the action
+// that started the channel gets it.
+component ch_c {
+    channel_c<bit[32], 1> done;
+}
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+
+    pool [4] chan_r chans;
+    bind chans *;
+    pool [1] pause_r pause;
+    bind pause *;
+
+    function void start_copy(bit[32] ch, bit[32] src, bit[32] dst,
+                             bit[32] words, bit[3] prio) {
+        wb_dma_csr_s csr;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        csr.inc_src  = 1;
+        csr.inc_dst  = 1;
+        csr.ine_err  = 1;
+        csr.ine_done = 1;
+        csr.prio     = prio;
+        csr.ch_en    = 1;
+        dma.regs.bank[ch].csr.write(csr);
+    }
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(csr);
+            }
+        }
+    }
+}

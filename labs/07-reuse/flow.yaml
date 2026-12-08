@@ -1,0 +1,52 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 07: reuse. Lab 5's xfer and dma actions are used as they are (lab5-src, not copied);
+  # this lab derives from them, composes them and overrides them. The bench, the runtime and
+  # the platform PSS come from platform.Image and platform.Case (../../platform/flow.yaml). Run: `dfm run lab07.tests`.
+  name: lab07
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: lab5-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../05-actions/pss", type: pssSource,
+           include: ["pss_top/actions/dma.pss", "pss_top/actions/xfer.pss"]}
+
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/*.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [lab5-src, pss-src]
+    with: {exports: ["pss_top::compound", "pss_top::overrides"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: compound, action: compound, verb: UVM_MEDIUM}
+        - {name: override, action: overrides, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/*.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [lab5-src, start]
+    with: {exports: ["pss_top::compound", "pss_top::overrides"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

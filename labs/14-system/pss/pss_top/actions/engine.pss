@@ -1,0 +1,127 @@
+/**
+ * engine -- Lab 14: lab 8's DMA unit, as a component the system can hold
+ * twice.
+ *
+ * Lab 8 put the register block, the channel pool and the handler on
+ * pss_top, so there was room for one engine. Here the same pieces live in
+ * dma_engine_c; pss_top (system.pss) holds two and tells each where its
+ * registers are. The actions are lab 8's, moved into the component: `comp`
+ * is now the engine the action runs on, so `comp.start_copy` programs that
+ * engine and `ch` is one of that engine's four channels.
+ *
+ *   bind_base   place the engine's registers in the system's address space
+ *   start_copy  program a channel and start it (lab 8's, unchanged)
+ *   service     the engine's half of the interrupt handler: for each
+ *               channel pending in INT_SRC_A, read its CSR and hand it to
+ *               the action waiting on that channel (lab 8's notify_irq)
+ *   route, xfer, pause_all   lab 8's actions
+ */
+import std_pkg::*;               // message()
+import sync_pkg::*;              // channel_c
+import addr_reg_pkg::*;          // reg_c, address spaces
+import wb_dma_regs_pkg::*;       // register and struct types
+
+resource chan_r {}
+resource pause_r {}
+
+component ch_c {
+    channel_c<bit[32], 1> done;
+}
+
+component dma_engine_c {
+    wb_dma_regs_c regs;
+    ch_c chs[4];
+
+    // Each engine has its own four channels and its own PAUSE bit.
+    pool [4] chan_r chans;
+    bind chans *;
+    pool [1] pause_r pause;
+    bind pause *;
+
+    // Which engine this is (for messages), and where its RAM blocks start.
+    bit[32] id;
+    bit[32] mem;
+
+    function void bind_base(ref transparent_addr_space_c<> space, bit[32] idx,
+                            bit[64] base, bit[32] mem_base) {
+        transparent_addr_region_s<> r;
+        addr_handle_t h;
+        id = idx;
+        mem = mem_base;
+        r.addr = base;
+        r.size = 0xa0;
+        h = space.add_nonallocatable_region(r);
+        regs.set_handle(h);
+    }
+
+    function void start_copy(bit[32] ch, bit[32] src, bit[32] dst,
+                             bit[32] words, bit[3] prio) {
+        wb_dma_csr_s csr;
+        regs.bank[ch].sz.write_val(words);
+        regs.bank[ch].adr0.write_val(src);
+        regs.bank[ch].adr1.write_val(dst);
+        csr.inc_src  = 1;
+        csr.inc_dst  = 1;
+        csr.ine_err  = 1;
+        csr.ine_done = 1;
+        csr.prio     = prio;
+        csr.ch_en    = 1;
+        regs.bank[ch].csr.write(csr);
+    }
+
+    function void service() {
+        bit[32] src;
+        bit[32] csr;
+        src = regs.int_src_a.read_val();
+        message(LOW, "e%d isr: src=0x%x", id, src);
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = regs.bank[n].csr.read_val();
+                chs[n].done.try_put(csr);
+            }
+        }
+    }
+
+    // Route the done/error interrupts of all four channels to inta.
+    action route {
+        exec body {
+            comp.regs.int_msk_a.write_val(0xf);
+        }
+    }
+
+    // One transfer on a channel of this engine's pool. Each channel copies
+    // its block of the engine's RAM area to the block 0x1000 above it.
+    action xfer {
+        lock  chan_r  ch;
+        share pause_r run;
+        rand bit[32] in [4..16] words;
+        rand bit[32] tag;
+
+        exec body {
+            bit[32] csr;
+            bit[32] id = ch.instance_id;
+            bit[32] src = comp.mem + 0x100 * id;
+            message(LOW, "xfer %d: e%d ch%d start words=%d", tag, comp.id, id, words);
+            comp.start_copy(id, src, src + 0x1000, words, 0);
+            csr = comp.chs[id].done.get();
+            if ((csr & (1 << 21)) != 0) {
+                message(LOW, "xfer %d: e%d ch%d done", tag, comp.id, id);
+            } else {
+                message(LOW, "xfer %d: e%d ch%d not done csr=0x%x", tag, comp.id, id, csr);
+            }
+        }
+    }
+
+    // Set this engine's PAUSE, read it back, clear it. It waits for this
+    // engine's transfers only: the other engine has its own pause_r.
+    action pause_all {
+        lock pause_r run;
+        exec body {
+            bit[32] st;
+            comp.regs.csr.write_val(1);
+            st = comp.regs.csr.read_val();
+            message(LOW, "pause_all: e%d PAUSE=%d", comp.id, st);
+            comp.regs.csr.write_val(0);
+        }
+    }
+}

@@ -1,0 +1,47 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 08: resources. The DMA channels are a pool the tool hands out; PAUSE is a one-instance pool.
+  # The lab's PSS (pss/), the actions it exports and its cases; the bench, the runtime and the
+  # platform PSS come from platform.Image and platform.Case (../../platform/flow.yaml). Run: `dfm run lab08.tests`.
+  name: lab08
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/*.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [pss-src]
+    with: {exports: ["pss_top::pool_xfers", "pss_top::overcommit"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: pool, action: pool_xfers, verb: UVM_MEDIUM}
+        - {name: overcommit, action: overcommit, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/*.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [start]
+    with: {exports: ["pss_top::pool_xfers", "pss_top::overcommit"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

@@ -1,0 +1,63 @@
+/**
+ * scenarios -- Lab 6: the activity statements, over the one xfer action.
+ *
+ *   activities  sequence, parallel, repeat, select (with a guard) and if:
+ *               each `do` carries a tag, so the log shows the order
+ *   sched       three channels at PRIO 1, 4 and 7 in one schedule: the DMA
+ *               arbitrates between them, and each waits for its own
+ *               channel's interrupt
+ */
+extend component pss_top {
+    action activities {
+        // Solved once per run: picks the `if` branch below.
+        rand bool twice;
+        // A select branch whose guard is false is never taken.
+        rand bool use_ch3;
+        constraint use_ch3 == false;
+
+        activity {
+            do route;
+            // One after the other (the default in an activity).
+            sequence {
+                do xfer with { tag == 1; ch == 1; };
+                do xfer with { tag == 2; ch == 2; };
+            }
+            // Both start together; what follows waits for both.
+            parallel {
+                do xfer with { tag == 10; ch == 1; };
+                do xfer with { tag == 11; ch == 2; };
+            }
+            // The index runs 0..2: one transfer on each channel in turn.
+            repeat (i : 3) {
+                do xfer with { tag == 20 + i; ch == i + 1; };
+            }
+            // One branch, by weight: ch2 three times as often as ch1.
+            repeat (4) {
+                select {
+                    [1]: do xfer with { tag == 30; ch == 1; };
+                    [3]: do xfer with { tag == 31; ch == 2; };
+                    (use_ch3) [3]: do xfer with { tag == 32; ch == 3; };
+                }
+            }
+            if (twice) {
+                do xfer with { tag == 40; };
+                do xfer with { tag == 41; };
+            } else {
+                do xfer with { tag == 42; };
+            }
+        }
+    }
+
+    action sched {
+        activity {
+            do route;
+            // EXERCISE-BEGIN: three 16-word transfers on ch1..3 at PRIO 1, 4, 7, in any order or at once
+            schedule {
+                do xfer with { tag == 1; ch == 1; prio == 1; words == 16; };
+                do xfer with { tag == 2; ch == 2; prio == 4; words == 16; };
+                do xfer with { tag == 3; ch == 3; prio == 7; words == 16; };
+            }
+            // EXERCISE-END
+        }
+    }
+}

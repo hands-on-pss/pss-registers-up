@@ -1,0 +1,24 @@
+/**
+ * irq -- Lab 4: start the same copy with its interrupt enabled, and wait.
+ *
+ * INT_MSK_A routes channel 1's interrupt to the inta pin. The exec blocks in
+ * ch1_done.get(); when the transfer ends the bench sees inta rise and calls
+ * notify_irq (dma_seq.pss), whose try_put lets the exec go on.
+ */
+import std_pkg::*;
+import sync_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action irq {
+        exec body {
+            bit tok;
+            comp.dma.regs.int_msk_a.write_val(0x2);
+            comp.start_copy(1, 0x100, 0x200, 4, 1);
+            message(LOW, "seq: irq waiting");
+            tok = comp.ch1_done.get();
+            message(LOW, "seq: irq woken");
+        }
+    }
+}

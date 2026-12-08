@@ -1,6 +1,0 @@
-#!/bin/bash
-out=$1
-WANT=any TOTAL=8 "$(dirname "$0")/../G2-id-selects-regs/check" "$out" || exit 1
-awk '/^G ch[0-9] waiting/ { c = substr($2, 3); if (busy[c]++) { print "two waiters on ch" c; bad = 1; exit } n++; if (n > m) m = n }
-     /^G ch[0-9] woken/ { busy[substr($2, 3)]--; n-- }
-     END { if (bad) exit 1; if (m < 2) { print "never more than " m " in flight"; exit 1 } }' "$out"

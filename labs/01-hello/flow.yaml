@@ -1,0 +1,46 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 01: Hello World. The lab's PSS (pss/), the action it exports, and its
+  # case; the bench, the runtime and the platform PSS come from platform.Image and
+  # platform.Case (../../platform/flow.yaml). Run: `dfm run lab01.tests`.
+  name: lab01
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/*.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [pss-src]
+    with: {exports: ["pss_top::entry_a"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: hello, action: entry_a}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/*.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [start]
+    with: {exports: ["pss_top::entry_a"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

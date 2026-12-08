@@ -1,9 +1,0 @@
-#!/bin/bash
-# post_solve's a, b are the bodies' values, and a + b == 12.
-out=$1
-read -r a b <<<"$(sed -n 's/^D2b post top a=\([0-9]*\) b=\([0-9]*\)$/\1 \2/p' "$out")"
-bodies=$(sed -n 's/^D2b body tot=//p' "$out" | tr '\n' ' ')
-[ -n "$a" ] || { echo "no post_solve line"; exit 1; }
-[ "$bodies" = "$a $b " ] || { echo "post_solve saw a=$a b=$b; bodies ran $bodies"; exit 1; }
-[ $((a + b)) = 12 ] || { echo "a + b = $((a + b)), want 12"; exit 1; }
-grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

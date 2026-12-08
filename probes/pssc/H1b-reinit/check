@@ -1,4 +1,0 @@
-#!/bin/bash
-out=$1
-[ "$(grep -c '^H1 init' "$out")" = 3 ] || { echo "init ran $(grep -c '^H1 init' "$out") times, want 3"; exit 1; }
-exit 0

@@ -1,0 +1,26 @@
+/**
+ * cov -- Lab 12: what the transfers covered.
+ *
+ * Lab 10's xfer, extended with a covergroup over its random fields: how
+ * many words it moved, the channel it locked, the port it read and the port
+ * it wrote, and the cross of the two ports (which RAM to which RAM). It is
+ * sampled each time an xfer runs; `pssc cov report` scores it and
+ * `pssc cov gaps` lists the bins no run reached.
+ */
+extend component pss_top {
+    extend action xfer {
+        covergroup {
+            cp_words : coverpoint words {
+                bins small = [4..7];
+                bins mid   = [8..11];
+                bins large = [12..16];
+            }
+            cp_ch  : coverpoint ch.instance_id { bins ch[] = [0..3]; }
+            cp_src : coverpoint src_sel;
+            cp_dst : coverpoint dst_sel;
+            // EXERCISE-BEGIN: the cross of the two ports (every RAM-to-RAM pair)
+            x_ports : cross cp_src, cp_dst;
+            // EXERCISE-END
+        } xfer_cg;
+    }
+}

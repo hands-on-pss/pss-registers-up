@@ -1,0 +1,26 @@
+/* House palette for diagrams and callouts (docs-site-plan §4):
+ *   DUT       #f4cccc / border #cc0000
+ *   UVM       #cfe2f3 / border #3d85c6
+ *   PSS       #d9ead3 / border #38761d
+ *   generated #fff2cc / border #bf9000
+ */
+:root {
+  --rup-dut: #f4cccc;
+  --rup-uvm: #cfe2f3;
+  --rup-pss: #d9ead3;
+  --rup-gen: #fff2cc;
+}
+
+code.src-path {
+  font-size: 0.85em;
+  color: var(--color-foreground-secondary);
+}
+
+/* "Start the hands-on" button at the end of a description page. */
+.next-button {
+  margin-top: 2em;
+}
+
+.mermaid {
+  text-align: center;
+}

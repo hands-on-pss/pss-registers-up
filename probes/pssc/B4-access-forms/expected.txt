@@ -1,9 +1,0 @@
-BUS W 0x1000002c 0xffff0000
-BUS R 0x1000002c 0xffff0000
-B4 read_val=0xffff0000
-BUS W 0x10000020 0x00006018
-BUS R 0x10000020 0x00006818
-B4 prio=3 inc_src=1
-B4 inc_src==1
-B4 as bit[32]=1
-B4 prio7=7

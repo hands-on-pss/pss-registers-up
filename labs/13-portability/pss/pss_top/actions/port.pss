@@ -1,0 +1,67 @@
+/**
+ * port -- Lab 13: one scenario, three places to run it.
+ *
+ * The PSS here names no bench: a component function programs a channel
+ * through the register model and polls DONE; an action with random fields
+ * calls it; a compound action strings three together. The same file is
+ *
+ *   uvm         run on the UVM bench by pssvm (lab13.tests)
+ *   c-host      generated as C, built on the host against a model of the
+ *               DMA's registers, and run (lab13.c-host)
+ *   c-embedded  generated as freestanding C, compiled with -ffreestanding,
+ *               linked, and listed with `nm -u`: the generated code needs
+ *               only the seam the platform supplies (lab13.c-embedded)
+ *
+ * It keeps to what all three support: register reads and writes of whole
+ * values, a loop, message(), and constraints on rand fields.
+ */
+import std_pkg::*;               // message()
+import addr_reg_pkg::*;          // reg_c
+import wb_dma_regs_pkg::*;       // register types
+import wb_dma_regs_pkg_top::*;   // the block bound to its base
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    // Program channel ch, start it and read its CSR until DONE (bit 11).
+    // CSR value 0x19: CH_EN | INC_DST | INC_SRC, no interrupts.
+    function bit[32] copy(bit[32] ch, bit[32] src, bit[32] dst, bit[32] words) {
+        bit[32] csr;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        dma.regs.bank[ch].csr.write_val(0x19);
+        csr = dma.regs.bank[ch].csr.read_val();
+        while ((csr & 0x800) == 0) {
+            csr = dma.regs.bank[ch].csr.read_val();
+        }
+        return csr;
+    }
+
+    action xfer {
+        rand bit[32] in [1..3] ch;
+        rand bit[32] in [1..16] words;
+        rand bit[32] src;
+        rand bit[32] dst;
+        constraint {
+            src in [0x0..0x0ff0];  (src & 0xf) == 0;
+            dst in [0x1000..0x1ff0]; (dst & 0xf) == 0;
+        }
+        exec body {
+            bit[32] csr;
+            message(LOW, "port: xfer ch%d words=%d src=0x%x dst=0x%x", ch, words, src, dst);
+            csr = comp.copy(ch, src, dst, words);
+            message(LOW, "port: ch%d done", ch);
+        }
+    }
+
+    action port {
+        activity {
+            // EXERCISE-BEGIN: a transfer on channel 1, one on channel 2, then one on any channel
+            do xfer with { ch == 1; };
+            do xfer with { ch == 2; };
+            do xfer;
+            // EXERCISE-END
+        }
+    }
+}

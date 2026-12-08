@@ -1,0 +1,68 @@
+/**
+ * regs -- Lab 3: reading and writing device registers by name.
+ *
+ * Lab 2 wrote channel 0's ADR0 as "offset 0x28 in the register block". Here
+ * the same register is `dma.regs.bank[0].adr0`: the names, the offsets and
+ * the field layout come from the package peakrdl-pss generates out of the
+ * DMA's SystemRDL (platform/rdl/), so the model and the RTL cannot disagree
+ * about where a register is.
+ *
+ *   wb_dma_regs_pkg      one reg_c per register, one packed struct per
+ *                        register's fields, reg_group_c for the block and
+ *                        for each channel's bank (bank[0..3], 0x20 apart)
+ *   wb_dma_regs_pkg_top  wb_dma_regs_wrapper_c: the block, bound to its
+ *                        base address (0x1000_0000) in a transparent space
+ *
+ * Every access below is one Wishbone transaction at base + RDL offset.
+ */
+import std_pkg::*;               // message()
+import addr_reg_pkg::*;          // reg_c, write_val/read_val/write/read
+import wb_dma_regs_pkg::*;       // register and struct types
+import wb_dma_regs_pkg_top::*;   // the block bound to its base
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+}
+
+extend component pss_top {
+    action regs {
+        exec body {
+            bit[32]      v;
+            wb_dma_sz_s  sz;
+            wb_dma_csr_s csr;
+
+            // 1. A whole register as a number: write_val / read_val.
+            //    bank[0].adr0 = 0x20 + 0x08 = 0x28 (lab 2's address).
+            comp.dma.regs.bank[0].adr0.write_val(0x0000_1000);
+            v = comp.dma.regs.bank[0].adr0.read_val();
+            message(LOW, "regs: CH0 ADR0 = 0x%x", v);
+
+            // 2. A register as its fields: a struct write packs them.
+            //    bank[0].sz at 0x24: tot_sz [11:0], chk_sz [24:16].
+            sz.tot_sz = 16;
+            sz.chk_sz = 4;
+            comp.dma.regs.bank[0].sz.write(sz);
+            v = comp.dma.regs.bank[0].sz.read_val();
+            message(LOW, "regs: CH0 SZ = 0x%x", v);
+
+            // 3. A struct read, change one field, write it back.
+            //    bank[0].csr at 0x20; CH_EN stays 0, so nothing starts.
+            csr = comp.dma.regs.bank[0].csr.read();
+            csr.inc_src = 1;
+            csr.inc_dst = 1;
+            csr.prio = 3;
+            comp.dma.regs.bank[0].csr.write(csr);
+            csr = comp.dma.regs.bank[0].csr.read();
+            message(LOW, "regs: CH0 CSR prio=%d inc_src=%d inc_dst=%d",
+                csr.prio, csr.inc_src, csr.inc_dst);
+
+            // EXERCISE-BEGIN: give channels 1..3 their own ADR0 (0x2000, 0x3000, 0x4000) with a loop over bank[i], and read channel 3's back
+            repeat (i : 3) {
+                comp.dma.regs.bank[i + 1].adr0.write_val(0x2000 + i * 0x1000);
+            }
+            v = comp.dma.regs.bank[3].adr0.read_val();
+            message(LOW, "regs: CH3 ADR0 = 0x%x", v);
+            // EXERCISE-END
+        }
+    }
+}

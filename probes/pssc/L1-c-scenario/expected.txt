@@ -1,4 +1,0 @@
-L1 xfer ch=1
-L1 done ch=1 csr=0x
-L1 xfer ch=2
-L1 done ch=2 csr=0x

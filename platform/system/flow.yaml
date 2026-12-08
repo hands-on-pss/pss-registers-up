@@ -1,0 +1,90 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+fragment:
+  name: sys
+  # The two-engine system bench (state plan: platform/system/tb/hdl_sys_top.sv):
+  # two wb_dma engines on shared dual-port RAMs, registers at 0x10000/0x20000
+  # on one host bus, one interrupt line per engine pin. Its env and tests
+  # extend the single-engine bench (platform/uvm), compiled ahead of them.
+  tasks:
+
+  # The dual-port RAM and the interrupt-vector interface, ahead of the env
+  # package that names them as virtual interfaces.
+  - { name: sys-ram-src, uses: sv-module, with: {base: tb, include: [ wb_ram_dp.sv, wb_dma_sys_irq_if.sv ] } }
+
+  # The sys env and tests packages, after the single-engine env library they
+  # extend. Plain FileSets rather than a second env-base: env-base's subtasks
+  # are named after the compound, so its file sets would collide with
+  # uvm-env's (same `src`) and the image would drop them.
+  - name: sys-env-src
+    uses: std.FileSet
+    needs: [uvm.uvm-env, sys-ram-src, "flags-comp-${{ platform.build }}"]
+    with: {base: env, type: systemVerilogSource, include: [wb_dma_sys_env_pkg.sv], incdirs: ["${{ srcdir }}/env"]}
+  - name: sys-env
+    uses: std.FileSet
+    needs: [sys-env-src]
+    with: {base: tests, type: systemVerilogSource, include: [wb_dma_sys_tests_pkg.sv], incdirs: ["${{ srcdir }}/tests"]}
+
+  - name: sim-img
+    uses: project.dv.uvm.utils.tb-img
+    needs:
+    - sys-env
+    - "flags-comp-${{ platform.build }}"
+    - "flags-elab-${{ platform.build }}"
+    with:
+      tb_include: [hdl_sys_top.sv, hvl_sys_top.sv]
+      top: [hvl_sys_top]
+      sim_args: ["+1364-2001ext+v", "--no-assert"]
+
+  # The PSS self-test (pss/sys_irq.pss): both engines' interrupts, each on
+  # its own line, served by pss_sys_run_vseq.
+  - name: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: [sys_irq.pss]}
+  - name: pss-img-irq
+    uses: uvm.LabImage
+    needs: [pss-src]
+    with: {exports: ["pss_top::sys_irq_a"]}
+
+  # One lab case on the system bench (lab.SysCase, platform/flow.yaml): the
+  # bench run of one exported action through pss_sys_run_vseq, which serves
+  # each engine's inta line by calling the root's notify_irq(2*e). The image's
+  # register blocks are at their bus addresses (0x10000, 0x20000), so the
+  # model's addresses need no offset (+wb_dma.pss_reg_base=0). The lab puts
+  # its Image in `needs:`.
+  - export: LabCase
+    uses: hdlsim.vlt.SimUVMCase
+    needs:
+    - sim-img
+    - uvm.pssvm-rt
+    - "flags-run-${{ platform.build }}"
+    with:
+      action:   { type: str, value: "" }
+      verb:     { type: str, value: UVM_MEDIUM }
+      trace:    { type: str, value: "" }
+      testname: wb_dma_sys_base_test
+      plusargs: ["SEQ=pss_sys_run_vseq", "pssvm.run=${{ action }}",
+                 "wb_dma.pss_reg_base=0",
+                 "UVM_VERBOSITY=${{ verb }}", "pssvm.seed=${{ platform.seed }}",
+                 "pssvm.trace=${{ trace }}"]
+
+  - export: tests
+    strategy:
+      matrix:
+        case:
+        # `img`: the case's pssvm image (+pssvm.img); `run`: +pssvm.run.
+        - { name: sys_copy2, vseq: wb_dma_sys_copy2_vseq, img: platform.uvm.pss-img, run: "", verb: UVM_MEDIUM }
+        - { name: sys_irq,   vseq: pss_sys_run_vseq,      img: platform.sys.pss-img-irq, run: sys_irq_a, verb: UVM_MEDIUM }
+    body:
+    - name: "${{ this.case.name }}"
+      uses: hdlsim.vlt.SimUVMCase
+      needs:
+      - sim-img
+      - "${{ this.case.img }}"
+      - uvm.pssvm-rt
+      - "flags-run-${{ platform.build }}"
+      with:
+        name: "${{ this.case.name }}"
+        testname: wb_dma_sys_base_test
+        plusargs: ["SEQ=${{ this.case.vseq }}", "pssvm.run=${{ this.case.run }}",
+                   "pssvm.seed=${{ platform.seed }}", "wb_dma.pss_reg_base=0",
+                   "UVM_VERBOSITY=${{ this.case.verb }}"]

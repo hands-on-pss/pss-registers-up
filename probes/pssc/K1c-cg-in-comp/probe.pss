@@ -1,9 +1,0 @@
-// K1c: a covergroup instance in a component (not an action). Legal? What
-// would it sample?
-import std_pkg::*;
-component pss_top {
-    covergroup cg_t(bit[4] v) { cp_v : coverpoint v; }
-    bit[4] last;
-    cg_t comp_cg(last);
-    action a { rand bit[4] v; exec body { message(LOW, "K1c v=%d", v); } }
-}

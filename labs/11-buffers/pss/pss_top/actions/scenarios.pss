@@ -1,0 +1,26 @@
+/**
+ * scenarios -- Lab 11: tests that name only what they care about.
+ *
+ *   infer_fill   a copy into if1's RAM and a check of what it wrote; the
+ *                fill that feeds the copy is not named, the tool adds it
+ *   infer_chain  only a check of a buffer in if1's RAM; fill writes only
+ *                if0's RAM, so the tool adds a fill and a copy before it
+ */
+extend component pss_top {
+    action infer_fill {
+        activity {
+            do route;
+            do copy with { dst.mem.trait.port == 1; };
+            do check;
+        }
+    }
+
+    action infer_chain {
+        activity {
+            do route;
+            // EXERCISE-BEGIN: check a buffer in if1's RAM; leave the rest to the tool
+            do check with { got.mem.trait.port == 1; };
+            // EXERCISE-END
+        }
+    }
+}

@@ -1,9 +1,0 @@
-#!/bin/bash
-# The claim's addr equals the handle's address, inside the page's window.
-out=$1
-awk '/^I1b page=/ { split($2, p, "="); split($3, a, "="); split($4, h, "=")
-        n++; ad = strtonum(a[2])
-        if (ad != strtonum(h[2])) { print "addr " a[2] " != handle " h[2]; bad = 1 }
-        if (ad < 4096 * p[2] || ad >= 4096 * p[2] + 256) { print "addr " a[2] " outside page " p[2]; bad = 1 } }
-     END { if (n != 2) { print n " claims, want 2"; bad = 1 }; exit bad }' "$out" || exit 1
-grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

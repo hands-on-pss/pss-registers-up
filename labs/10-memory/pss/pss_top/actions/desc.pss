@@ -1,0 +1,129 @@
+/**
+ * desc -- Lab 10: a transfer the DMA reads from a descriptor list in memory.
+ *
+ * With CSR USE_ED set, a channel does not take its addresses from ADR0/ADR1:
+ * it fetches a 16-byte descriptor from the address in CHn_DESC, copies what
+ * the descriptor says, and follows its NEXT field to the next one until a
+ * descriptor has EOL set. The engine fetches descriptors through interface
+ * 0, so the descriptors' claims ask for port 0.
+ *
+ * Each descriptor is a claim of its own; the list is linked by the
+ * addresses the solver chose (a descriptor's NEXT is the next claim's DMA
+ * address). The three descriptors copy one claimed source to one claimed
+ * destination in three pieces.
+ *
+ * Layout after the RTL (wb_dma_de.v): +0x0 DESC_CSR, +0x4 ADR0, +0x8 ADR1,
+ * +0xc NEXT. Addresses in descriptors and in CHn_DESC are DMA addresses.
+ */
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+struct desc_csr_s : packed_s<> {
+    bit[12] tot_sz;     // 11:0, words
+    bit[4]  rsvd0;
+    bit     dst_sel;    // 16
+    bit     src_sel;    // 17
+    bit     inc_dst;    // 18
+    bit     inc_src;    // 19
+    bit     eol;        // 20
+    bit[11] rsvd1;
+}
+
+struct desc_s : packed_s<> {
+    desc_csr_s csr;     // +0x0
+    bit[32]    adr0;    // +0x4
+    bit[32]    adr1;    // +0x8
+    bit[32]    next;    // +0xc
+}
+
+extend component pss_top {
+    // Write one descriptor at `at`: `words` words from src to dst; `next`
+    // is the next descriptor's DMA address, or 0 with eol.
+    function void put_desc(addr_handle_t at, bit[32] src, bit src_sel,
+                           bit[32] dst, bit dst_sel, bit[32] words,
+                           bit[32] next, bit eol) {
+        desc_s d;
+        d.csr.tot_sz  = (bit[12])words;
+        d.csr.src_sel = src_sel;
+        d.csr.dst_sel = dst_sel;
+        d.csr.inc_src = 1;
+        d.csr.inc_dst = 1;
+        d.csr.eol     = eol;
+        d.adr0 = src;
+        d.adr1 = dst;
+        d.next = next;
+        write_struct(at, d);
+        message(LOW, "desc @0x%x: adr0=0x%x adr1=0x%x words=%d next=0x%x eol=%d",
+            (bit[32])addr_value(at), src, dst, words, next, (bit[32])eol);
+    }
+
+    action list_xfer {
+        lock  chan_r  ch;
+        share pause_r run;
+        rand bit src_sel;
+        rand bit dst_sel;
+        rand bit[16] in [1..8] n0;
+        rand bit[16] in [1..8] n1;
+        rand bit[16] in [1..8] n2;
+        rand transparent_addr_claim_s<mem_trait_s> d0;
+        rand transparent_addr_claim_s<mem_trait_s> d1;
+        rand transparent_addr_claim_s<mem_trait_s> d2;
+        rand transparent_addr_claim_s<mem_trait_s> src_buf;
+        rand transparent_addr_claim_s<mem_trait_s> dst_buf;
+
+        constraint {
+            d0.size == 16; d0.alignment == 16; d0.trait.port == 0;
+            d1.size == 16; d1.alignment == 16; d1.trait.port == 0;
+            d2.size == 16; d2.alignment == 16; d2.trait.port == 0;
+            src_buf.size == 4 * (n0 + n1 + n2); src_buf.alignment == 4;
+            dst_buf.size == 4 * (n0 + n1 + n2); dst_buf.alignment == 4;
+            src_buf.trait.port == src_sel;
+            dst_buf.trait.port == dst_sel;
+        }
+
+        exec body {
+            addr_handle_t sh;
+            addr_handle_t dh;
+            addr_handle_t h0;
+            addr_handle_t h1;
+            addr_handle_t h2;
+            bit[32] s;
+            bit[32] d;
+            bit[32] v;
+            bit[32] csr;
+            bit[32] words = n0 + n1 + n2;
+            bit[32] bad = 0;
+            bit[32] id = ch.instance_id;
+            sh = make_handle_from_claim(src_buf);
+            dh = make_handle_from_claim(dst_buf);
+            h0 = make_handle_from_claim(d0);
+            h1 = make_handle_from_claim(d1);
+            h2 = make_handle_from_claim(d2);
+            s = comp.dma_addr(sh);
+            d = comp.dma_addr(dh);
+            message(LOW, "list_xfer: ch%d words=%d src=0x%x (if%d) dst=0x%x (if%d)",
+                id, words, (bit[32])addr_value(sh), (bit[32])src_sel,
+                (bit[32])addr_value(dh), (bit[32])dst_sel);
+            repeat (i : words) {
+                write32(make_handle_from_handle(sh, 4 * i), 0x13000000 | i);
+            }
+            comp.put_desc(h0, s, src_sel, d, dst_sel, n0, comp.dma_addr(h1), 0);
+            comp.put_desc(h1, s + 4 * n0, src_sel, d + 4 * n0, dst_sel, n1,
+                          comp.dma_addr(h2), 0);
+            comp.put_desc(h2, s + 4 * (n0 + n1), src_sel, d + 4 * (n0 + n1),
+                          dst_sel, n2, 0, 1);
+            comp.dma.regs.bank[id].desc.write_val(comp.dma_addr(h0));
+            // CH_EN | USE_ED | INE_DONE: ports and increments come from
+            // each descriptor
+            comp.dma.regs.bank[id].csr.write_val(0x40081);
+            csr = comp.chs[id].done.get();
+            repeat (i : words) {
+                v = read32(make_handle_from_handle(dh, 4 * i));
+                if (v != (0x13000000 | i)) { bad = bad + 1; }
+            }
+            message(LOW, "list_xfer: ch%d checked words=%d bad=%d", id, words, bad);
+        }
+    }
+}

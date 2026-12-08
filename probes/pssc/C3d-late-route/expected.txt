@@ -1,3 +1,0 @@
-C3 routing
-IRQ 0 src=0x6
-C3 isr src=0x6

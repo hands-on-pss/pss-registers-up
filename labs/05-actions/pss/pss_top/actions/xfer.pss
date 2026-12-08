@@ -1,0 +1,65 @@
+/**
+ * xfer -- Lab 5: one transfer as an action whose fields the solver picks.
+ *
+ * Lab 4's actions passed constants to start_copy. Here the channel, the
+ * size and the addresses are `rand` fields, and constraints say which
+ * values are legal; every traversal of xfer gets a new legal set. A
+ * scenario narrows them further with `do xfer with { ... }`.
+ *
+ * The bench's memory is 32 KiB (0x0..0x7fff). `bad` asks for a transfer
+ * that ends past it: the channel stops with INT_ERR instead of INT_DONE.
+ */
+import std_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action xfer {
+        rand bit[32] in [1..3] ch;
+        rand bit[32] words;
+        rand bit[32] src;
+        rand bit[32] dst;
+        rand bool bad;
+        // Set in post_solve, from the solved fields: not rand.
+        bit[32] last;
+
+        constraint src in [0x0..0x0ff0];
+        constraint src % 16 == 0;
+        constraint dst % 16 == 0;
+        // Short transfers are common, long ones rare.
+        constraint { dist words in [ 1..4 :/ 3, 5..16 :/ 1 ]; }
+        // A good scenario unless the test asks for a bad one.
+        constraint { soft bad == false; }
+        // EXERCISE-BEGIN: a good transfer lands in 0x1000..0x1ff0; a bad one in 0x8000..0xfff0 (past memory)
+        constraint bad -> dst in [0x8000..0xfff0];
+        constraint !bad -> dst in [0x1000..0x1ff0];
+        // EXERCISE-END
+
+        exec post_solve {
+            last = dst + (words - 1) * 4;
+        }
+
+        exec body {
+            bit[32] csr;
+            bit[32] b = bad;
+            message(LOW, "xfer: ch%d words=%d src=0x%x dst=0x%x..0x%x bad=%d",
+                    ch, words, src, dst, last, b);
+            comp.start_copy(ch, src, dst, words);
+            csr = comp.chs[ch].done.get();
+            if ((csr & (1 << 20)) != 0) {
+                message(LOW, "xfer: ch%d ERR csr=0x%x", ch, csr);
+            } else if ((csr & (1 << 21)) != 0) {
+                message(LOW, "xfer: ch%d DONE csr=0x%x", ch, csr);
+            } else {
+                message(LOW, "xfer: ch%d neither csr=0x%x", ch, csr);
+            }
+        }
+    }
+
+    // Route the done/error interrupts of channels 1..3 to the inta pin.
+    action route {
+        exec body {
+            comp.dma.regs.int_msk_a.write_val(0xe);
+        }
+    }
+}

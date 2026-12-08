@@ -1,0 +1,73 @@
+/**
+ * dma_seq -- Lab 4: register sequences as functions of the component.
+ *
+ * Lab 3 wrote registers one by one inside an action. A sequence that is
+ * used more than once (program a channel and start it; wait for it to
+ * finish) belongs in a function of the component that owns the registers:
+ * every action calls it, and changing it changes them all.
+ *
+ *   start_copy  program a channel's size, source and destination, then
+ *               set CH_EN (and INE_DONE, if the caller wants an interrupt)
+ *   poll_done   read the channel's CSR until DONE; return the read count
+ *   notify_irq  the interrupt handler: the bench calls it while inta is
+ *               high; it reads INT_SRC_A and wakes the waiting action
+ *
+ * The actions using them are in poll.pss and irq.pss.
+ */
+import std_pkg::*;               // message()
+import sync_pkg::*;              // channel_c
+import addr_reg_pkg::*;          // reg_c
+import wb_dma_regs_pkg::*;       // register and struct types
+import wb_dma_regs_pkg_top::*;   // the block bound to its base
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+
+    // One token per finished transfer on channel 1: notify_irq puts,
+    // the waiting action gets.
+    channel_c<bit, 1> ch1_done;
+
+    function void start_copy(bit[32] ch, bit[32] src, bit[32] dst,
+                             bit[32] words, bit irq) {
+        wb_dma_csr_s csr;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        csr.inc_src  = 1;
+        csr.inc_dst  = 1;
+        csr.ine_done = irq;
+        csr.ch_en    = 1;
+        dma.regs.bank[ch].csr.write(csr);
+    }
+
+    // DONE is bit 11 of the CSR (wb_dma_csr_s.done). The read is a whole
+    // value, not a struct: pssc cannot yet return a struct through a bank
+    // index known only at run time.
+    function bit[32] poll_done(bit[32] ch) {
+        bit[32] csr;
+        bit[32] polls = 0;
+        // EXERCISE-BEGIN: read bank[ch].csr until DONE (bit 11, 0x800) is set, counting the reads in polls
+        csr = dma.regs.bank[ch].csr.read_val();
+        polls = polls + 1;
+        while ((csr & 0x800) == 0) {
+            csr = dma.regs.bank[ch].csr.read_val();
+            polls = polls + 1;
+        }
+        // EXERCISE-END
+        return polls;
+    }
+
+    // INT_SRC_A has one bit per channel whose interrupt is pending.
+    // Reading the channel's CSR clears its INT_DONE (read-to-clear), and
+    // with it the source and the pin.
+    function void notify_irq() {
+        bit[32] src;
+        wb_dma_csr_s csr;
+        src = dma.regs.int_src_a.read_val();
+        message(LOW, "seq: irq INT_SRC_A = 0x%x", src);
+        if ((src & 0x2) != 0) {
+            csr = dma.regs.bank[1].csr.read();
+            ch1_done.try_put(1);
+        }
+    }
+}

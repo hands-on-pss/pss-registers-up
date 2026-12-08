@@ -1,0 +1,53 @@
+/**
+ * dma -- Lab 5: the component's register sequences, as in lab 4.
+ *
+ *   start_copy  program a channel and start it, with its done and error
+ *               interrupts enabled
+ *   notify_irq  the interrupt handler: for each channel pending in
+ *               INT_SRC_A, read its CSR (which clears the interrupt) and
+ *               hand the value to the action waiting on that channel
+ *
+ * The action that uses them, with the fields the solver picks, is xfer.pss.
+ */
+import std_pkg::*;               // message()
+import sync_pkg::*;              // channel_c
+import addr_reg_pkg::*;          // reg_c
+import wb_dma_regs_pkg::*;       // register and struct types
+import wb_dma_regs_pkg_top::*;   // the block bound to its base
+
+// One mailbox per channel: notify_irq puts the channel's CSR, the action
+// that started the channel gets it.
+component ch_c {
+    channel_c<bit[32], 1> done;
+}
+
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+
+    function void start_copy(bit[32] ch, bit[32] src, bit[32] dst,
+                             bit[32] words) {
+        wb_dma_csr_s csr;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        csr.inc_src  = 1;
+        csr.inc_dst  = 1;
+        csr.ine_err  = 1;
+        csr.ine_done = 1;
+        csr.ch_en    = 1;
+        dma.regs.bank[ch].csr.write(csr);
+    }
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(csr);
+            }
+        }
+    }
+}

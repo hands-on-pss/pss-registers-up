@@ -1,114 +1,106 @@
 # yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
 package:
+  # The whole series. Every lab is a package of its own (labs/NN-x/flow.yaml)
+  # that imports the platform (platform/flow.yaml) and runs alone from its
+  # directory (`cd labs/01-hello && dfm run tests`). This root imports the
+  # platform and every lab, so one run here covers them all and builds the
+  # bench once:
+  #
+  #   dfm run tests            every case of every lab and of the platform
+  #   dfm run lab05.tests      one lab, from the root
+  #   dfm run -D engine=py ... pyvm instead of the C engine (platform knob)
   name: pss-registers-up
 
-  # The UVM project archetype, from dv-flow-libproject. It brings:
-  #   * the project interface -- src-rtl, src-spl, lint-rtl -- as slots
-  #     this file fills in with `override:`
-  #   * `tests` and `tests-info`
-  #   * the project-wide `--sim` and `--build` knobs, with their value sets and
-  #     per-value help, and the flags-<stage>-<variant> holders they select
-  #   * the sv-module / sv-package FileSet conveniences
-  #   * the UVM compounds (project.dv.uvm.utils.*), in scope for tests/uvm
-  #
-  # NOTE on --sim: the UVM cases in tests/uvm/flow.yaml still name
-  # `hdlsim.vlt.SimUVMCase` and pass Verilator-only `sim_args`, so today this
-  # knob moves the FLAGS but not the run task. Switching simulators for real
-  # means generalizing those two spots first.
+  # The archetype gives `tests`/`smoke` their suite report and the CI's
+  # `lint-rtl` slot; the bench itself lives in the platform package.
   uses: project.dv.uvm
-
-  # IVPM-generated map (name -> flow file, rooted at packages/) resolves the
-  # imports below by NAME, so we don't hardcode ${{ env.IVPM_PACKAGES }}/<dir>
-  # paths. Imports still list what's brought into scope (the map only resolves
-  # the names); dropping a name here removes it from `needs` scope.
   package-map: packages/dv-flow-package-map.yaml
 
   imports:
-  # `uses:` names the base; the import is what puts it in scope to be found.
   - project.dv.uvm
-  - rdl                     # PeakRDL integration (dv-flow-librdl): rdl.Export
-  - pss                     # PSS source ordering (dv-flow-libpss): pss.FileSet
-  - pssc                    # PSS compiler (pssc): pssc.SvNative
-  - hdllint                 # HDL lint (dv-flow-libhdllint): hdllint.Rtl
-  - fw.proto.wb             # Wishbone transactors (signal-level xtors)
-  - org.fwvip.wb            # Wishbone UVM VIP (register-access agent + reg adapter)
-
-  # The engine the bench runs PSS images on (tests/uvm `pssvm-rt`); a fifth
-  # knob beside the archetype's. C by default; `-D engine=py` for pyvm.
-  with:
-    engine:
-      type: str
-      value: c
-      cli: true
-      desc: Engine that runs the PSS image in the UVM bench
-      values:
-      - {value: py, desc: "pssc's Python VM, embedded over pyhdl-if"}
-      - {value: c,  desc: "pssc's C engine over DPI-C; no Python in the simulator"}
+  - platform/flow.yaml
+  - labs/01-hello/flow.yaml
+  - labs/02-mmio/flow.yaml
+  - labs/03-registers/flow.yaml
+  - labs/04-sequences/flow.yaml
+  - labs/05-actions/flow.yaml
+  - labs/06-activities/flow.yaml
+  - labs/07-reuse/flow.yaml
+  - labs/08-resources/flow.yaml
+  - labs/09-state/flow.yaml
+  - labs/10-memory/flow.yaml
+  - labs/11-buffers/flow.yaml
+  - labs/12-coverage/flow.yaml
+  - labs/13-portability/flow.yaml
+  - labs/14-system/flow.yaml
 
   tasks:
   - override: src-rtl
-    needs:
-    - rtl
+    needs: [platform.rtl]
 
-  - override: tests
-    # The SUITE itself, not a gate wrapping it: `tests` IS the gate (it uses
-    # hdlsim.SimSuiteReport), and command-line selection prunes its needs at
-    # graph build. The suite lives in the `uvm` fragment namespace, so it must
-    # be qualified -- a package-root override can't reach a sub-namespace task
-    # by short name.
-    needs: [uvm.uvm-tests]
-
-  # The quick subset: what CI runs on every commit (via `ci-checks`, alongside
-  # lint). One case per concern -- sw_copy exercises the DMA datapath through
-  # the RAL, pss_hello the PSS-generated sequence path -- so a break in either
-  # half shows up here without paying for the whole suite.
-  - override: smoke
-    needs: [uvm.uvm-tests]
-    with:
-      tests: [sw_copy, pss_hello]
-
-  # Fills the archetype's `lint-rtl` slot. The slot only asks for a task to
-  # put in `needs:`; everything about HOW lint runs lives in `lint` below.
   - override: lint-rtl
-    needs: [lint]
+    needs: [platform.lint]
 
-  # Verilator lint over the wb_dma DUT.
-  #
-  # `tools:` is left empty deliberately, which means "every registered lint
-  # tool that is installed" -- today that is Verilator alone, and adding
-  # another one is an ivpm entry rather than an edit here. A tool that is not
-  # installed is reported as skipped, so the report is never quietly thin.
-  #
-  # BASELINE, not waivers. wb_dma is unmodified third-party Verilog: a first
-  # -Wall run over it produces far more than anyone will fix, and the choice
-  # is between accepting today's state and turning lint off. `lint-baseline.json`
-  # is that acceptance -- findings in it are reported as baselined and do not
-  # fail the run, and anything NEW does. The project's own code is what is held
-  # to zero-new. Refresh it with:
-  #
-  #   dfm run lint -D lint.update_baseline=true
-  #
-  # and the run reports how much the baseline shrank.
-  - name: lint
-    uses: hdllint.Rtl
-    needs: [src-rtl]
+  # One line per lab.
+  - override: tests
+    needs:
+    - platform.uvm.uvm-tests
+    - lab01.cases
+    - lab02.cases
+    - lab03.cases
+    - lab04.cases
+    - lab05.cases
+    - lab06.cases
+    - lab07.cases
+    - lab08.cases
+    - lab09.cases
+    - lab10.cases
+    - lab11.cases
+    - lab12.cases
+    - lab13.cases
+    - lab14.cases
+    - platform.sys.tests
+
+  # The quick subset CI runs on every commit: sw_copy plus each lab's first case.
+  - override: smoke
+    needs:
+    - platform.uvm.uvm-tests
+    - lab01.cases
+    - lab02.cases
+    - lab03.cases
+    - lab04.cases
+    - lab05.cases
+    - lab06.cases
+    - lab07.cases
+    - lab08.cases
+    - lab09.cases
+    - lab10.cases
+    - lab11.cases
+    - lab12.cases
+    - lab13.cases
+    - lab14.cases
     with:
-      # wb_dma_top is the DUT's top. Verilator's high-value checks (width,
-      # latch, unused/undriven) only exist once it can elaborate, which needs
-      # a top -- without one the report is parse-level and much thinner.
-      top: [wb_dma_top]
-      baseline: lint-baseline.json
-      waivers: lint-waivers.yaml
-      args:
-      # wb_dma is Verilog-2001 shipped in `.v` files, but `src/rtl/flow.yaml`
-      # declares the fileset as systemVerilogSource -- so Verilator parses it
-      # as SystemVerilog and rejects every use of `int` as an identifier, of
-      # which wb_dma_rf.v has 37. This pins the dialect by extension instead.
-      # Without it the run is 37 syntax errors and no lint at all.
-      - "+1364-2001ext+v"
+      tests: [sw_copy, hello, mem_rw, regs, poll, rand, activities, compound, pool, infer_init, claims, infer_fill, cov, port, two_engines]
 
-  fragments:
-  - src/pss/flow.yaml
-  - src/rdl/flow.yaml
-  - src/rtl/flow.yaml
-  - tests/uvm/flow.yaml
+  # Every lab's starting point (tools/mk-start.py) built into an image.
+  - name: labs-start
+    needs:
+    - lab01.start-img
+    - lab02.start-img
+    - lab03.start-img
+    - lab04.start-img
+    - lab05.start-img
+    - lab06.start-img
+    - lab07.start-img
+    - lab08.start-img
+    - lab09.start-img
+    - lab10.start-img
+    - lab11.start-img
+    - lab12.start-img
+    - lab13.start-img
+    - lab14.start-img
+
+  # Every lab's C runs (platform.CRun): c-host and c-embedded.
+  - name: labs-c
+    needs:
+    - lab13.c

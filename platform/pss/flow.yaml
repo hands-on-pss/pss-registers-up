@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+fragment:
+  # The platform's part of the PSS model: the root component's declaration
+  # (and, as the bench grows hooks, the imports it serves) without any lab's
+  # actions. The bench's typed package is generated from this alone
+  # (platform/uvm `pss-plat-api`), so it is built once and every lab's image
+  # loads into it. A lab's actions `extend component pss_top` from labs/NN/pss.
+  #
+  # UNNAMED, like platform/rdl/flow.yaml, so the bench and the lab archetype
+  # reach `pss-plat-src` by its short name.
+  tasks:
+  - name: pss-plat-src
+    uses: std.FileSet
+    with:
+      type: pssSource
+      include: [pss_top.pss]
+
+  # The platform image's one action (selftest.pss); see platform/uvm `pss-img`.
+  - name: pss-selftest-src
+    uses: std.FileSet
+    with:
+      type: pssSource
+      include: [selftest.pss]

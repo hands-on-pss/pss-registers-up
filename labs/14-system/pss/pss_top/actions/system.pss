@@ -1,0 +1,63 @@
+/**
+ * system -- Lab 14: two DMA engines on one bus, and the scenarios that use
+ * them.
+ *
+ *   dmas[2]      the engines; engine e's registers are at 0x10000 * (e+1)
+ *                and its transfers use RAM 0x2000 * e and up
+ *   notify_irq   the interrupt handler. The bench calls it with the line
+ *                that rose: 2*e + 0 for engine e's inta, 2*e + 1 for intb.
+ *                Only that engine is serviced.
+ *
+ *   two_engines  both engines routed, then two transfers on each engine at
+ *                once, then four more that the tool places on either
+ *                engine, then PAUSE on engine 1 while engine 0 copies
+ */
+import std_pkg::*;
+import addr_reg_pkg::*;
+
+extend component pss_top {
+    transparent_addr_space_c<> sys_mem;
+    dma_engine_c dmas[2];
+
+    exec init_up {
+        repeat (e : 2) {
+            dmas[e].bind_base(sys_mem, e, 0x1_0000 * (e + 1), 0x2000 * e);
+        }
+    }
+
+    function void notify_irq(int irq) {
+        // EXERCISE-BEGIN: service only engine irq/2
+        repeat (e : 2) {
+            if (e == irq / 2) {
+                dmas[e].service();
+            }
+        }
+        // EXERCISE-END
+    }
+
+    action two_engines {
+        activity {
+            do dma_engine_c::route with { comp == this.comp.dmas[0]; };
+            do dma_engine_c::route with { comp == this.comp.dmas[1]; };
+            // EXERCISE-BEGIN: two transfers on each engine at once, tags 1..4
+            parallel {
+                do dma_engine_c::xfer with { comp == this.comp.dmas[0]; tag == 1; };
+                do dma_engine_c::xfer with { comp == this.comp.dmas[0]; tag == 2; };
+                do dma_engine_c::xfer with { comp == this.comp.dmas[1]; tag == 3; };
+                do dma_engine_c::xfer with { comp == this.comp.dmas[1]; tag == 4; };
+            }
+            // EXERCISE-END
+            parallel {
+                do dma_engine_c::xfer with { tag == 5; };
+                do dma_engine_c::xfer with { tag == 6; };
+                do dma_engine_c::xfer with { tag == 7; };
+                do dma_engine_c::xfer with { tag == 8; };
+            }
+            // Engine 1 pauses while engine 0 runs: each engine has its own PAUSE.
+            parallel {
+                do dma_engine_c::pause_all with { comp == this.comp.dmas[1]; };
+                do dma_engine_c::xfer with { comp == this.comp.dmas[0]; tag == 9; };
+            }
+        }
+    }
+}

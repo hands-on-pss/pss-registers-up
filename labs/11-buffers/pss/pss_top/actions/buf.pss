@@ -1,0 +1,97 @@
+/**
+ * buf -- Lab 11: memory as a flow object.
+ *
+ * In lab 10 a transfer claimed its own source and destination, and filled
+ * and checked them itself. Here a buffer of memory is a flow object: one
+ * action outputs it, another inputs it. The buffer carries its claim, so
+ * the bytes stay reserved from the producer's start until its consumers
+ * end.
+ *
+ *   mem_b    a buffer of `words` words in `mem`, and the seed its words
+ *            were written from
+ *   fill     outputs a buffer it has written; it writes only if0's RAM
+ *   copy     inputs a buffer and outputs a copy the DMA made, on a channel
+ *            from the pool (lab 8) and the ports the claims say (lab 10)
+ *   check    inputs a buffer and reads it back (`bad=0` in the log when
+ *            every word matches its seed)
+ *
+ * Nothing here says who produces a buffer. A scenario names the actions it
+ * cares about, and the tool adds the producers their inputs need.
+ */
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+buffer mem_b {
+    rand transparent_addr_claim_s<mem_trait_s> mem;
+    rand bit[16] words;
+    rand bit[16] seed;
+    constraint {
+        words in [4..16];
+        mem.size == 4 * words;
+        mem.alignment == 4;
+    }
+}
+
+extend component pss_top {
+    pool mem_b bufs;
+    bind bufs *;
+
+    action fill {
+        output mem_b out;
+        constraint { out.mem.trait.port == 0; }
+
+        exec body {
+            addr_handle_t h = make_handle_from_claim(out.mem);
+            message(LOW, "fill: 0x%x (if%d) words=%d seed=0x%x",
+                (bit[32])addr_value(h), (bit[32])out.mem.trait.port,
+                (bit[32])out.words, (bit[32])out.seed);
+            repeat (i : out.words) {
+                write32(make_handle_from_handle(h, 4 * i), (out.seed << 16) | i);
+            }
+        }
+    }
+
+    action copy {
+        input  mem_b src;
+        output mem_b dst;
+        lock   chan_r ch;
+        share  pause_r run;
+        constraint {
+            dst.words == src.words;
+            dst.seed  == src.seed;
+        }
+
+        exec body {
+            addr_handle_t sh = make_handle_from_claim(src.mem);
+            addr_handle_t dh = make_handle_from_claim(dst.mem);
+            bit[32] csr;
+            bit[32] id = ch.instance_id;
+            message(LOW, "copy: ch%d 0x%x (if%d) -> 0x%x (if%d) words=%d",
+                id, (bit[32])addr_value(sh), (bit[32])src.mem.trait.port,
+                (bit[32])addr_value(dh), (bit[32])dst.mem.trait.port,
+                (bit[32])src.words);
+            comp.start_on(id, comp.dma_addr(sh), src.mem.trait.port,
+                          comp.dma_addr(dh), dst.mem.trait.port, src.words);
+            csr = comp.chs[id].done.get();
+        }
+    }
+
+    action check {
+        input mem_b got;
+
+        exec body {
+            addr_handle_t h = make_handle_from_claim(got.mem);
+            bit[32] v;
+            bit[32] bad = 0;
+            repeat (i : got.words) {
+                v = read32(make_handle_from_handle(h, 4 * i));
+                if (v != ((got.seed << 16) | i)) { bad = bad + 1; }
+            }
+            message(LOW, "check: 0x%x (if%d) words=%d seed=0x%x bad=%d",
+                (bit[32])addr_value(h), (bit[32])got.mem.trait.port,
+                (bit[32])got.words, (bit[32])got.seed, bad);
+        }
+    }
+}

@@ -1,0 +1,55 @@
+/**
+ * mem_rw -- Lab 2: reading and writing memory-mapped locations by address.
+ *
+ * The model names locations through an address space. This one is
+ * transparent: a handle's address IS the bus address, so the model and the
+ * bench agree on the map without any translation. Two regions are added to
+ * it, both non-allocatable (the model does not hand out pieces of them; it
+ * names fixed addresses inside them):
+ *
+ *   ram   0x0000_0000 .. 0x0000_ffff  the bench's two data RAMs
+ *   regs  0x1000_0000 .. 0x1000_00ff  the DMA's register block
+ *
+ * A write32/read32 to `ram` is served by the bench's memory (a backdoor:
+ * zero time, no bus cycle). One to `regs` lands on a device register and is
+ * an ordinary Wishbone transaction on the host port. The PSS is the same for
+ * both: what an address IS lives in the platform, not in the model.
+ */
+import std_pkg::*;        // message()
+import addr_reg_pkg::*;   // address spaces, handles, write32/read32
+
+extend component pss_top {
+    transparent_addr_space_c<> sys_mem;
+    addr_handle_t ram;
+    addr_handle_t regs;
+
+    exec init_up {
+        transparent_addr_region_s<> r;
+        r.addr = 0x0000_0000;
+        r.size = 0x1_0000;
+        ram = sys_mem.add_nonallocatable_region(r);
+        r.addr = 0x1000_0000;
+        r.size = 0x100;
+        regs = sys_mem.add_nonallocatable_region(r);
+    }
+
+    action mem_rw {
+        exec body {
+            bit[32] v;
+
+            // Two words of RAM: one in if0's RAM, one in if1's (0x8000 up).
+            write32(make_handle_from_handle(comp.ram, 0x10), 0xCAFE_F00D);
+            write32(make_handle_from_handle(comp.ram, 0x8010), 0x1234_5678);
+            v = read32(make_handle_from_handle(comp.ram, 0x10));
+            message(LOW, "mem_rw: ram[0x10] = 0x%x", v);
+            v = read32(make_handle_from_handle(comp.ram, 0x8010));
+            message(LOW, "mem_rw: ram[0x8010] = 0x%x", v);
+
+            // EXERCISE-BEGIN: write 0x0000_1000 to channel 0's ADR0 register (offset 0x28 in regs), read it back, and print it
+            write32(make_handle_from_handle(comp.regs, 0x28), 0x0000_1000);
+            v = read32(make_handle_from_handle(comp.regs, 0x28));
+            message(LOW, "mem_rw: CH0 ADR0 = 0x%x", v);
+            // EXERCISE-END
+        }
+    }
+}

@@ -1,2 +1,0 @@
-BENCH note 0x2a
-BENCH note 0x2b

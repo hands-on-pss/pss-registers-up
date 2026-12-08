@@ -1,0 +1,16 @@
+/**
+ * scenarios -- Lab 12: a scenario to measure.
+ *
+ *   cov  four transfers one after another, each with its size and ports
+ *        left to the solver: which bins they reach depends on the seed
+ */
+extend component pss_top {
+    action cov {
+        activity {
+            do route;
+            repeat (4) {
+                do xfer with { tag == 1; };
+            }
+        }
+    }
+}

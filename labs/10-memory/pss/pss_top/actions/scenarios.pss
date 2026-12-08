@@ -1,0 +1,44 @@
+/**
+ * scenarios -- Lab 10: transfers whose buffers the tool places.
+ *
+ *   claims     four transfers in parallel, all within if0's RAM: four
+ *              source and four destination buffers live at once, and no
+ *              two of them overlap
+ *   traits     one transfer from if0's RAM to if1's and one back, in
+ *              parallel: each buffer lands in the RAM on its port
+ *   desc_list  a transfer the DMA reads from a list of three descriptors,
+ *              each one a claim of its own
+ */
+extend component pss_top {
+    action claims {
+        activity {
+            do route;
+            parallel {
+                do xfer with { tag == 1; src_sel == 0; dst_sel == 0; };
+                do xfer with { tag == 2; src_sel == 0; dst_sel == 0; };
+                do xfer with { tag == 3; src_sel == 0; dst_sel == 0; };
+                do xfer with { tag == 4; src_sel == 0; dst_sel == 0; };
+            }
+        }
+    }
+
+    action traits {
+        activity {
+            do route;
+            parallel {
+                do xfer with { tag == 1; src_sel == 0; dst_sel == 1; };
+                do xfer with { tag == 2; src_sel == 1; dst_sel == 0; };
+                // EXERCISE-BEGIN: a third transfer (tag 3) that stays in if1's RAM
+                do xfer with { tag == 3; src_sel == 1; dst_sel == 1; };
+                // EXERCISE-END
+            }
+        }
+    }
+
+    action desc_list {
+        activity {
+            do route;
+            do list_xfer;
+        }
+    }
+}

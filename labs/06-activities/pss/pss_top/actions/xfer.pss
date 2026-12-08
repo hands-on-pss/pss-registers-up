@@ -1,0 +1,43 @@
+/**
+ * xfer -- Lab 6: one transfer on one channel, at a priority.
+ *
+ * Lab 5's xfer, cut down: each channel copies its own source block
+ * (0x100 * ch) to its own destination block (0x1000 + 0x100 * ch), so
+ * transfers on different channels never touch the same memory and may run
+ * at the same time. The order they run in is not this action's business:
+ * the activities in scenarios.pss say it.
+ */
+import std_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action xfer {
+        rand bit[32] in [1..3] ch;
+        rand bit[3] prio;
+        rand bit[32] in [4..16] words;
+        // A tag the scenario sets, so the log says which `do` this was.
+        rand bit[32] tag;
+
+        exec body {
+            bit[32] csr;
+            bit[32] p = prio;
+            message(LOW, "xfer %d: ch%d start prio=%d words=%d",
+                    tag, ch, p, words);
+            comp.start_copy(ch, 0x100 * ch, 0x1000 + 0x100 * ch, words, prio);
+            csr = comp.chs[ch].done.get();
+            if ((csr & (1 << 21)) != 0) {
+                message(LOW, "xfer %d: ch%d done", tag, ch);
+            } else {
+                message(LOW, "xfer %d: ch%d not done csr=0x%x", tag, ch, csr);
+            }
+        }
+    }
+
+    // Route the done/error interrupts of channels 1..3 to the inta pin.
+    action route {
+        exec body {
+            comp.dma.regs.int_msk_a.write_val(0xe);
+        }
+    }
+}

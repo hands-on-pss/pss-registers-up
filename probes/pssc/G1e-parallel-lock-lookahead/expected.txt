@@ -1,3 +1,0 @@
-G1e r=0
-G1e r=1
-PASS

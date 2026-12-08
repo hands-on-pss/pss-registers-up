@@ -1,0 +1,145 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # The platform every lab builds on: the wb_dma DUT (rtl/), its registers
+  # (rdl/), the UVM bench (uvm/), the two-engine system bench (system/), the
+  # platform's PSS (pss/) and the task types a lab uses (below).
+  #
+  # A lab is a package of its own (labs/NN-x/flow.yaml) that imports this one
+  # by path and runs from its own directory:
+  #
+  #   cd labs/01-hello && dfm run tests
+  #
+  # The repo root imports this package and every lab to run them all.
+  #
+  # Inside this package the knobs are written package-qualified
+  # (`${{ platform.engine }}`): a task type used from a lab is evaluated in
+  # the lab's scope, where a bare `${{ engine }}` is not found.
+  name: platform
+
+  # The UVM project archetype, from dv-flow-libproject. It brings the project
+  # interface (src-rtl, src-spl, lint-rtl slots), `tests`, the `--sim` and
+  # `--build` knobs and the flags-<stage>-<variant> holders they select, the
+  # sv-module / sv-package FileSet conveniences and the UVM compounds
+  # (project.dv.uvm.utils.*).
+  uses: project.dv.uvm
+
+  # IVPM-generated map (name -> flow file, rooted at packages/).
+  package-map: ../packages/dv-flow-package-map.yaml
+
+  imports:
+  - project.dv.uvm
+  - rdl                     # PeakRDL integration (dv-flow-librdl): rdl.Export
+  - pss                     # PSS source ordering (dv-flow-libpss): pss.FileSet
+  - pssc                    # PSS compiler (pssc)
+  - hdllint                 # HDL lint (dv-flow-libhdllint): hdllint.Rtl
+  - fw.proto.wb             # Wishbone transactors (signal-level xtors)
+  - org.fwvip.wb            # Wishbone UVM VIP (register-access agent + reg adapter)
+
+  with:
+    engine:
+      type: str
+      value: c
+      cli: true
+      desc: Engine that runs the PSS image in the UVM bench
+      values:
+      - {value: py, desc: "pssc's Python VM, embedded over pyhdl-if"}
+      - {value: c,  desc: "pssc's C engine over DPI-C; no Python in the simulator"}
+    seed:
+      type: int
+      value: 1
+      cli: true
+      desc: Seed of the PSS solver in every lab case (+pssvm.seed)
+
+  tasks:
+  - override: src-rtl
+    needs:
+    - rtl
+
+  # No `tests`/`smoke` override here: a lab `uses:` this package, and would
+  # inherit it. The platform's own cases are uvm.uvm-tests and sys.tests; the
+  # repo root lists them in its `tests`.
+
+  - override: lint-rtl
+    needs: [lint]
+
+  # Verilator lint over the wb_dma DUT. `tools:` empty means every installed
+  # lint tool. lint-baseline.json is the accepted state of the unmodified
+  # third-party DUT: only NEW findings fail. Refresh it with
+  #   dfm run lint -D lint.update_baseline=true
+  - export: lint
+    uses: hdllint.Rtl
+    needs: [src-rtl]
+    with:
+      top: [wb_dma_top]
+      baseline: ../lint-baseline.json
+      waivers: ../lint-waivers.yaml
+      args:
+      # rtl/flow.yaml declares the .v files as systemVerilogSource; this pins
+      # Verilog-2001 by extension (wb_dma_rf.v uses `int` as an identifier).
+      - "+1364-2001ext+v"
+
+  # ---- the lab task types ------------------------------------------------
+  # A lab's flow.yaml states only its PSS fileset, its image (`exports:` =
+  # the export_action list) and its cases; the bench build, the platform's
+  # typed package, the register package, the pssvm runtime and its std.Env
+  # come in through the needs these types carry. A lab adds no SV: every
+  # case runs the one generic vseq (pss_run_vseq).
+  #
+  # THE IMPORT-HASH RULE. Every lab image is built with the platform's PSS
+  # (`pss-plat-src`) and the register package (`pss-regs`), so its import
+  # hash matches the bench's typed package and it loads into the one bench
+  # build. A lab that declares other imports is refused at
+  # `pss_top_rt::create`.
+
+  # A lab's pssvm image: `pssc build` of the platform's PSS, the register
+  # package and the lab's own fileset (in `needs:`). `exports` is the
+  # export_action list. Its output carries `+pssvm.img=` to the case.
+  - export: Image
+    uses: uvm.LabImage
+
+  # One lab case: the bench run of one exported action. `action` is
+  # +pssvm.run; `reg_base` the image's register block (hex,
+  # +wb_dma.pss_reg_base); `verb` +UVM_VERBOSITY; `trace` +pssvm.trace (a
+  # directory for lab.Cov, "" none). Seed: `-D seed=N`. Image in `needs:`.
+  - export: Case
+    uses: uvm.LabCase
+
+  # One lab case on the two-engine system bench (system/): register blocks
+  # at 0x10000 and 0x20000; engine e's interrupt reaches notify_irq as 2*e.
+  - export: SysCase
+    uses: sys.LabCase
+
+  # A lab's scenario as C on the host: `pssc compile -t <target>` (c-host or
+  # c-embedded), built with gcc against the host model (c/dma_bus.c) and run
+  # with `seed`. `root` is pss_top::<a>. rundir: gen/, run.log; c-embedded
+  # also writes needs.txt (`nm -u`: what the platform supplies).
+  - export: CRun
+    uses: uvm.LabCRun
+
+  # The coverage of one traced Case (`case`, its name in the lab's `tests`):
+  # `pssc cov from-trace`, merged over seeds, `pssc cov report` (report.txt)
+  # and `pssc cov gaps --kind cgbin` (gaps.txt). Image and tests in `needs:`.
+  - export: Cov
+    shell: pytask
+    run: "${{ srcdir }}/lab_tasks.py::LabCov"
+    with:
+      case: { type: str, value: "" }
+      seed_n: { type: str, value: "${{ platform.seed }}" }
+
+  # A lab's starting point (tools/mk-start.py) as a pssSource fileset, for a
+  # second Image that checks it still builds. `lab` is the lab directory
+  # (`${{ srcdir }}` in the lab's flow.yaml); `include` repeats the globs of
+  # the lab's own fileset, under `pss/`.
+  - export: Start
+    shell: pytask
+    run: "${{ srcdir }}/lab_tasks.py::LabStart"
+    with:
+      lab:     { type: str,  value: "" }
+      include: { type: list, value: ["**/*.pss"] }
+
+  fragments:
+  - pss/flow.yaml
+  - rdl/flow.yaml
+  - rtl/flow.yaml
+  - uvm/flow.yaml
+  - system/flow.yaml

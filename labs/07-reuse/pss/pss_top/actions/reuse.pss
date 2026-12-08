@@ -1,0 +1,46 @@
+/**
+ * reuse -- Lab 7: new actions made from lab 5's xfer, without copying it.
+ *
+ * Lab 5's dma.pss and xfer.pss are built into this lab as they are. Here:
+ *
+ *   short_xfer  an xfer that inherits every field, constraint and the body,
+ *               adds a constraint, and runs the inherited body with `super`
+ *   ch3_xfer    the same idea, pinned to channel 3
+ *   copy_pair   a compound action: two xfer handles run in turn
+ *   copy_three  a copy_pair that runs its base's activity, then one more
+ */
+import std_pkg::*;
+
+extend component pss_top {
+    action short_xfer : xfer {
+        constraint words in [1..4];
+        exec body {
+            message(LOW, "short_xfer: ch%d", ch);
+            super;
+        }
+    }
+
+    action ch3_xfer : xfer {
+        constraint ch == 3;
+        exec body {
+            message(LOW, "ch3_xfer: ch%d", ch);
+            super;
+        }
+    }
+
+    action copy_pair {
+        xfer first;
+        xfer second;
+        activity {
+            first;
+            second;
+        }
+    }
+
+    action copy_three : copy_pair {
+        activity {
+            super;
+            do xfer with { ch == 1; };
+        }
+    }
+}

@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 12: coverage. Lab 10's xfer gets a covergroup over its random fields; the case runs
+  # with a trace, and `cov` bins the trace into a report and a list of gaps. Lab 8's dma.pss
+  # and lab 10's mem.pss and xfer.pss are used as they are (lab8-src, lab10-src).
+  # The lab's PSS (pss/), the actions it exports and its cases; the bench, the runtime and the
+  # platform PSS come from platform.Image, platform.Case and platform.Cov (../../platform/flow.yaml).
+  # Run: `dfm run lab12.tests`, then `dfm run lab12.cov` (one task per run); add a seed with `-D seed=N`.
+  name: lab12
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: lab8-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../08-resources/pss", type: pssSource,
+           include: ["pss_top/actions/dma.pss"]}
+
+  - export: lab10-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../10-memory/pss", type: pssSource,
+           include: ["pss_top/actions/mem.pss", "pss_top/actions/xfer.pss"]}
+
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/cov.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [lab8-src, lab10-src, pss-src]
+    with: {exports: ["pss_top::cov"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: cov, action: cov, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}", trace: traces}
+
+  # The coverage of case `cov` at this seed, merged with the seeds run before
+  # (rundir: report.txt, gaps.txt).
+  - export: cov
+    uses: platform.Cov
+    needs: [img, cases]
+    with: {case: cov}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/cov.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [lab8-src, lab10-src, start]
+    with: {exports: ["pss_top::cov"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

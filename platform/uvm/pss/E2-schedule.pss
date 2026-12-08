@@ -1,0 +1,69 @@
+// E2: the chapter 6 demo. Three channels with different PRIO in one
+// schedule. The members interact through the DMA (one engine arbitrates
+// between them by PRIO) and the shared interrupt handler; each waits for its
+// own channel's interrupt. Does pssc run a schedule, and is every member
+// released once, by its own channel?
+import std_pkg::*;
+import sync_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+component ch_c {
+    channel_c<bit, 1> done;
+}
+
+// pss_top is the platform's (src/pss/pss_top.pss); the same file builds the
+// T2 image the bench runs (platform/uvm/flow.yaml).
+extend component pss_top {
+    wb_dma_regs_wrapper_c dma;
+    ch_c chs[4];
+
+    function void notify_irq() {
+        bit[32] src;
+        bit[32] csr;
+        src = dma.regs.int_src_a.read_val();
+        message(LOW, "C3 isr src=0x%x", src);
+        repeat (n : 4) {
+            if ((src & (1 << n)) != 0) {
+                csr = dma.regs.bank[n].csr.read_val();
+                chs[n].done.try_put(1);
+            }
+        }
+    }
+
+    action xfer_a {
+        rand bit[32] in [1..3] ch;
+        rand bit[3] prio;
+        exec body {
+            bit tok;
+            bit[32] p = prio;
+            comp.dma.regs.bank[ch].sz.write_val(4);
+            comp.dma.regs.bank[ch].adr0.write_val(0x100 * ch);
+            comp.dma.regs.bank[ch].adr1.write_val(0x1000 + 0x100 * ch);
+            // CH_EN | INC_DST | INC_SRC | INE_DONE | PRIORITY
+            comp.dma.regs.bank[ch].csr.write_val(0x40019 | (p << 13));
+            message(LOW, "C3 ch%d waiting prio=%d", ch, p);
+            tok = comp.chs[ch].done.get();
+            message(LOW, "C3 ch%d woken", ch);
+        }
+    }
+
+    action route_a {
+        exec body {
+            // route channels 1..3 to inta_o
+            comp.dma.regs.int_msk_a.write_val(0xe);
+        }
+    }
+
+    action e2_a {
+        activity {
+            do route_a;
+            schedule {
+                do xfer_a with { ch == 1; prio == 1; };
+                do xfer_a with { ch == 2; prio == 4; };
+                do xfer_a with { ch == 3; prio == 7; };
+            }
+        }
+    }
+}

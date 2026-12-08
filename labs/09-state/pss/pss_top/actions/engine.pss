@@ -1,0 +1,53 @@
+/**
+ * engine -- Lab 9: the engine's setup, as a state object.
+ *
+ *   engine_s   is the engine set up (interrupts routed to inta), and at
+ *              which priority do its transfers run; its initial value is
+ *              "not set up"
+ *   eng        the one pool of engine_s every action reads and writes
+ *
+ *   setup      route the four channels' interrupts, pick a priority:
+ *              outputs a set-up engine
+ *   shutdown   mask the interrupts again: outputs an engine not set up
+ *
+ * xfer (xfer.pss) inputs a set-up engine. A scenario that only names
+ * transfers still runs setup first: the tool sees that the initial state
+ * does not satisfy xfer and infers the action that outputs one that does.
+ */
+import std_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    state engine_s {
+        rand bool     ready;
+        rand bit[3]   prio;
+        constraint initial -> !ready;
+        constraint initial -> prio == 0;
+    }
+
+    pool engine_s eng;
+    bind eng *;
+
+    action setup {
+        output engine_s next;
+        constraint next.ready;
+        constraint next.prio in [1..7];
+        exec body {
+            bit[32] p = next.prio;
+            comp.dma.regs.int_msk_a.write_val(0xf);
+            message(LOW, "setup: interrupts routed, prio=%d", p);
+        }
+    }
+
+    action shutdown {
+        input  engine_s cur;
+        output engine_s next;
+        constraint !next.ready;
+        constraint next.prio == 0;
+        exec body {
+            comp.dma.regs.int_msk_a.write_val(0);
+            message(LOW, "shutdown: interrupts masked");
+        }
+    }
+}

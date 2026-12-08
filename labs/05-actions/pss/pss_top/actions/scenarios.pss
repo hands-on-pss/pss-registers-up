@@ -1,0 +1,25 @@
+/**
+ * scenarios -- Lab 5: two tests built from the one xfer action.
+ *
+ *   rand_xfers  four transfers; the solver picks every field
+ *   err         one good transfer, then one the test forces past memory: the
+ *               same body reports DONE for the first and ERR for the second
+ */
+extend component pss_top {
+    action rand_xfers {
+        activity {
+            do route;
+            repeat (4) {
+                do xfer;
+            }
+        }
+    }
+
+    action err {
+        activity {
+            do route;
+            do xfer with { ch == 1; bad == false; };
+            do xfer with { ch == 1; bad == true; };
+        }
+    }
+}

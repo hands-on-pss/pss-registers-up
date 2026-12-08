@@ -1,9 +1,0 @@
-DMA ch1 4 words
-D3 ch1 started dst=0x1
-D3 isr ch1 csr=0x660818
-D3 ch1 DONE
-DMA ch1 bus error at 0x
-D3 ch1 started dst=0x
-D3 isr ch1 csr=0x161019
-D3 ch1 ERR
-PASS

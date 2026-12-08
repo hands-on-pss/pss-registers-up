@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 13: portability. One scenario (pss/pss_top/actions/port.pss) runs on the UVM bench
+  # (`tests`), as C on the host against a model of the DMA (`c-host`), and as freestanding C
+  # for a bare-metal target (`c-embedded`: compiled, linked, and `nm -u` in needs.txt).
+  # The bench, the runtime, the platform PSS and the C host model come from platform.Image,
+  # platform.Case and platform.CRun (../../platform/flow.yaml).
+  # Run: `dfm run lab13.tests`, `dfm run lab13.c-host`, `dfm run lab13.c-embedded`.
+  name: lab13
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/*.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [pss-src]
+    with: {exports: ["pss_top::port"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: port, action: port, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The same scenario as C: built and run on the host (c-host), and built for a
+  # bare-metal target (c-embedded), then run on the host with a stand-in main.
+  - export: c-host
+    uses: platform.CRun
+    needs: [pss-src]
+    with: {target: c-host, root: "pss_top::port"}
+
+  - export: c-embedded
+    uses: platform.CRun
+    needs: [pss-src]
+    with: {target: c-embedded, root: "pss_top::port"}
+
+  # Both C runs: what CI runs.
+  - export: c
+    needs: [c-host, c-embedded]
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/*.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [start]
+    with: {exports: ["pss_top::port"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

@@ -1,9 +1,0 @@
-#!/bin/bash
-out=$1
-grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }
-[ "$(grep -c '^H1 init' "$out")" = 1 ] || { echo "init ran $(grep -c '^H1 init' "$out") times"; exit 1; }
-grep '^H1 ' "$out" | head -1 | grep -q '^H1 init' || { echo "a transfer ran before init"; exit 1; }
-[ "$(grep -c '^H1 xfer' "$out")" = 5 ] || { echo "$(grep -c '^H1 xfer' "$out") transfers, want 5"; exit 1; }
-m=$(grep '^H1 init' "$out" | sed 's/.*mode=//')
-grep '^H1 xfer' "$out" | grep -qv "mode=$m\$" && { echo "a transfer saw another mode than $m"; exit 1; }
-exit 0

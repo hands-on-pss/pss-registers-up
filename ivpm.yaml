@@ -44,7 +44,19 @@ package:
     - { name: fw-hdl, url: https://github.com/featherweight-hdl/fw-hdl.git, deps: skip, type: raw }
 
   - name: dev
-    uses: [use, dev-skills]
+    uses: [use, dev-skills, docs]
+
+  # The Sphinx site in docs/ (`make -C docs html`).
+  - name: docs
+    deps:
+    - { name: sphinx, src: pypi }
+    - { name: furo, src: pypi }
+    - { name: myst-parser, src: pypi }
+    - { name: sphinx-copybutton, src: pypi }
+    - { name: sphinx-design, src: pypi }
+    - { name: sphinxcontrib-mermaid, src: pypi }
+    - { name: sphinx-pss, src: pypi }
+    - { name: sphinx-systemverilog, src: pypi }
 
   - name: dev-src
     uses: dev
@@ -55,6 +67,10 @@ package:
     - name: dv-flow-mgr
       url: https://github.com/dv-flow/dv-flow-mgr.git
       dep-set: default-dev
+    - name: sphinx-pss
+      src: pypi
+    - name: sphinx-systemverilog
+      src: pypi
     - name: dv-flow-libhdlsim
       url: https://github.com/dv-flow/dv-flow-libhdlsim.git
       dep-set: default-dev
@@ -115,9 +131,6 @@ package:
     - { name: cxxheaderparser, src: pypi }
     - { name: cython, src: pypi }
     - { name: setuptools_scm, src: pypi }
-    - name: pyhdl-if
-      url: https://github.com/fvutils/pyhdl-if.git
-      deps: skip
     # Not published on PyPI -- fetch from git, `deps: skip` for the same reason
     # as dv-flow-libproject below. flow.yaml imports `hdllint` for lint-rtl.
     - name: dv-flow-libhdllint

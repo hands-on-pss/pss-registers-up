@@ -1,0 +1,73 @@
+/**
+ * mem -- Lab 10: the bench's data memory as an address space the tool
+ * allocates from.
+ *
+ * Until now every transfer used addresses the PSS author wrote down
+ * (lab 8: source 0x100 * ch, destination 0x1000 + 0x100 * ch). Here the
+ * memory is described once, and each action claims the bytes it needs; the
+ * solver picks addresses that fit, are aligned, and do not overlap any other
+ * claim that is live at the same time.
+ *
+ *   mem_trait_s  what sets one region apart from another: the DMA master
+ *                port (interface) the RAM is reached through
+ *   mem          two regions, one per RAM, as the bench maps them:
+ *                  m0  0x0000 .. 0x7fff  port 0 (if0)
+ *                  m1  0x8000 .. 0xffff  port 1 (if1)
+ *                A claim's address is the model's address; the DMA sees
+ *                each RAM at 0 on its own port (dma_addr below).
+ *
+ *   start_on     start_copy with the ports: CSR SRC_SEL and DST_SEL pick
+ *                the interface the channel reads and writes through
+ *   route        send the done and error interrupts of all four channels
+ *                to the inta pin
+ */
+import std_pkg::*;
+import addr_reg_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+// The master port a RAM is reached through: 0 = if0, 1 = if1.
+struct mem_trait_s : addr_trait_s {
+    rand bit port;
+}
+
+extend component pss_top {
+    transparent_addr_space_c<mem_trait_s> mem;
+
+    exec init_down {
+        transparent_addr_region_s<mem_trait_s> m0;
+        transparent_addr_region_s<mem_trait_s> m1;
+        m0.addr = 0x0;    m0.size = 0x8000; m0.tag = "m0"; m0.trait.port = 0;
+        m1.addr = 0x8000; m1.size = 0x8000; m1.tag = "m1"; m1.trait.port = 1;
+        (void)mem.add_region(m0);
+        (void)mem.add_region(m1);
+    }
+
+    // The address the DMA uses for a model address: each RAM is at 0 on
+    // its own port.
+    function bit[32] dma_addr(addr_handle_t h) {
+        return (bit[32])addr_value(h) & 0x7fff;
+    }
+
+    function void start_on(bit[32] ch, bit[32] src, bit src_sel,
+                           bit[32] dst, bit dst_sel, bit[32] words) {
+        wb_dma_csr_s csr;
+        dma.regs.bank[ch].sz.write_val(words);
+        dma.regs.bank[ch].adr0.write_val(src);
+        dma.regs.bank[ch].adr1.write_val(dst);
+        csr.src_sel  = src_sel;
+        csr.dst_sel  = dst_sel;
+        csr.inc_src  = 1;
+        csr.inc_dst  = 1;
+        csr.ine_err  = 1;
+        csr.ine_done = 1;
+        csr.ch_en    = 1;
+        dma.regs.bank[ch].csr.write(csr);
+    }
+
+    action route {
+        exec body {
+            comp.dma.regs.int_msk_a.write_val(0xf);
+        }
+    }
+}

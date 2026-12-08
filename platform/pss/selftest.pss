@@ -1,0 +1,10 @@
+/**
+ * selftest -- an action for the platform's own image (platform/uvm `pss-img`).
+ *
+ * The hand-written self-tests (sw_copy, arb, err) run no PSS, but every case
+ * loads an image, and pssc refuses an image that exports no action. Not part
+ * of `pss-plat-src`: labs never see it.
+ */
+extend component pss_top {
+    action selftest_a { }
+}

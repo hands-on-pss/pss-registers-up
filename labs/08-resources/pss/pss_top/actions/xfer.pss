@@ -1,0 +1,58 @@
+/**
+ * xfer -- Lab 8: one transfer, on whichever channel the pool hands it.
+ *
+ * Lab 6's xfer picked its channel as a rand field, so two transfers that ran
+ * at once could pick the same one. This one locks a chan_r instead: no two
+ * transfers that overlap get the same channel, and the channel's number is
+ * the resource's instance_id. Each channel copies its own source block
+ * (0x100 * ch) to its own destination block (0x1000 + 0x100 * ch).
+ *
+ * It shares the PAUSE resource: any number of transfers run together, but
+ * none while pause_all (which locks it) runs.
+ */
+import std_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action xfer {
+        lock  chan_r  ch;
+        share pause_r run;
+        rand bit[32] in [4..16] words;
+        // A tag the scenario sets, so the log says which `do` this was.
+        rand bit[32] tag;
+
+        exec body {
+            bit[32] csr;
+            bit[32] id = ch.instance_id;
+            message(LOW, "xfer %d: ch%d start words=%d", tag, id, words);
+            comp.start_copy(id, 0x100 * id, 0x1000 + 0x100 * id, words, 0);
+            csr = comp.chs[id].done.get();
+            if ((csr & (1 << 21)) != 0) {
+                message(LOW, "xfer %d: ch%d done", tag, id);
+            } else {
+                message(LOW, "xfer %d: ch%d not done csr=0x%x", tag, id, csr);
+            }
+        }
+    }
+
+    // Set PAUSE, read it back, clear it. It locks the one pause_r, so it
+    // waits for every transfer that shares it, and none starts while it runs.
+    action pause_all {
+        lock pause_r run;
+        exec body {
+            bit[32] st;
+            comp.dma.regs.csr.write_val(1);
+            st = comp.dma.regs.csr.read_val();
+            message(LOW, "pause_all: PAUSE=%d", st);
+            comp.dma.regs.csr.write_val(0);
+        }
+    }
+
+    // Route the done/error interrupts of all four channels to the inta pin.
+    action route {
+        exec body {
+            comp.dma.regs.int_msk_a.write_val(0xf);
+        }
+    }
+}

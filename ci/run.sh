@@ -8,12 +8,16 @@
 #* which is how it gets debugged.
 #*
 #*   1. bootstrap -- ivpm into a venv, then `ivpm update` of the dep-set
-#*   2. dfm run lint-rtl, dfm run smoke -- each with its own --report bundle;
-#*      both always run, so one failing does not hide the other
+#*   2. dfm run lint-rtl, smoke, labs-start, labs-c -- each with its own
+#*      --report bundle; all always run, so one failing does not hide another.
+#*      labs-start builds every lab's starting point (exercises stubbed out);
+#*      labs-c generates, builds and runs the labs' C (lab 13: c-host and
+#*      c-embedded, with gcc); then lab 13's Makefile, the same C run
+#*      without dfm; then the docs site, built with warnings as errors
 #*   3. collect   -- the CTRF, JUnit and SARIF files and the report bundles
 #*      into $CI_REPORTS, for the reporter and the artifact upload
 #*
-#* Exit status is nonzero iff either check failed (or bootstrap did).
+#* Exit status is nonzero iff any check failed (or bootstrap did).
 #*
 #* Environment:
 #*   CI_DEP_SET   ivpm dep-set to fetch (default: dev -- the released pssc
@@ -27,7 +31,7 @@
 #*                cache stays fresh enough for this to be safe)
 #*   CI_SKIP_BOOTSTRAP=1
 #*                use packages/ as it is -- on a laptop that already has it,
-#*                this is just the two checks and the reports
+#*                this is just the checks and the reports
 #****************************************************************************
 set -u -o pipefail
 
@@ -100,8 +104,35 @@ run_check() {
     fi
 }
 
-run_check lint-rtl
-run_check smoke
+checks=(lint-rtl smoke labs-start labs-c)
+for verb in "${checks[@]}"; do
+    run_check "$verb"
+done
+
+# Lab 13's c-host run again, as plain make (labs/13-portability/Makefile):
+# the commands a reader copies out of the labs still work without dfm.
+verb=lab13-make
+checks+=("$verb")
+mkdir -p "$reports/$verb"
+group "make -C labs/13-portability"
+direnv exec . make -C labs/13-portability clean all > "$reports/$verb/make.log" 2>&1
+status[$verb]=$?
+tail -20 "$reports/$verb/make.log"
+endgroup
+{ echo '```'; tail -20 "$reports/$verb/make.log"; echo '```'; } > "$reports/$verb/report.md"
+
+# The Sphinx site (docs/), warnings as errors (-W in docs/Makefile): a page
+# that includes a lab file that moved, or links an anchor that is gone, fails.
+verb=docs
+checks+=("$verb")
+mkdir -p "$reports/$verb"
+group "make -C docs html"
+direnv exec . make -C docs html > "$reports/$verb/build.log" 2>&1
+status[$verb]=$?
+tail -20 "$reports/$verb/build.log"
+endgroup
+{ echo '```'; grep -E 'WARNING|ERROR' "$reports/$verb/build.log" | head -20
+  tail -5 "$reports/$verb/build.log"; echo '```'; } > "$reports/$verb/report.md"
 
 # ---- 3. collect -------------------------------------------------------------
 # Task rundirs are named for the task, not the verb: lint-rtl's work is done by
@@ -124,7 +155,7 @@ verdict() { [ "${status[$1]}" = "0" ] && echo "pass" || echo "FAIL (status ${sta
 # into the log, which does no harm. Folded, because the CTRF reporter's tables
 # are the headline and this is the task-level detail behind them.
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-    for verb in lint-rtl smoke; do
+    for verb in "${checks[@]}"; do
         {
             echo "<details><summary><code>dfm run $verb</code>: $(verdict $verb)</summary>"
             echo
@@ -136,6 +167,9 @@ if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     done
 fi
 
-echo "lint-rtl: $(verdict lint-rtl)"
-echo "smoke:    $(verdict smoke)"
-[ "${status[lint-rtl]}" = "0" ] && [ "${status[smoke]}" = "0" ]
+rc=0
+for verb in "${checks[@]}"; do
+    printf '%-11s %s\n' "$verb:" "$(verdict "$verb")"
+    [ "${status[$verb]}" = "0" ] || rc=1
+done
+exit $rc

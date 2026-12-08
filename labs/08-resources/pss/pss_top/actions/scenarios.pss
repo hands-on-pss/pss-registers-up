@@ -1,0 +1,43 @@
+/**
+ * scenarios -- Lab 8: transfers that ask for a channel, not name one.
+ *
+ *   pool_xfers  four transfers in parallel (the pool has four channels, so
+ *               each gets its own), pause_all, then two more in parallel
+ *   overcommit  six transfers in one schedule: more than the pool has, so
+ *               the tool runs at most four at once and the rest wait for a
+ *               channel to come free
+ */
+extend component pss_top {
+    action pool_xfers {
+        activity {
+            do route;
+            // EXERCISE-BEGIN: four transfers at once, tags 1..4, each on a channel the pool picks
+            parallel {
+                do xfer with { tag == 1; };
+                do xfer with { tag == 2; };
+                do xfer with { tag == 3; };
+                do xfer with { tag == 4; };
+            }
+            // EXERCISE-END
+            do pause_all;
+            parallel {
+                do xfer with { tag == 5; };
+                do xfer with { tag == 6; };
+            }
+        }
+    }
+
+    action overcommit {
+        activity {
+            do route;
+            schedule {
+                do xfer with { tag == 1; };
+                do xfer with { tag == 2; };
+                do xfer with { tag == 3; };
+                do xfer with { tag == 4; };
+                do xfer with { tag == 5; };
+                do xfer with { tag == 6; };
+            }
+        }
+    }
+}

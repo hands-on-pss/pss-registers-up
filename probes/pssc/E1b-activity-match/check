@@ -1,8 +1,0 @@
-#!/bin/bash
-# The branch agrees with sel (the last step's id is 83 + sel).
-out=$1
-b=$(sed -n 's/^E1b id=\(8[01]\)$/\1/p' "$out"); last=$(sed -n 's/^E1b id=\(8[3-6]\)$/\1/p' "$out")
-[ -n "$b" ] && [ -n "$last" ] || { echo "steps missing"; exit 1; }
-want=81; [ "$last" = 83 ] && want=80
-[ "$b" = "$want" ] || { echo "sel=$((last - 83)) took $b"; exit 1; }
-grep -q "^PASS " "$out" || { echo "no PASS line"; exit 1; }

@@ -1,0 +1,57 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 09: state. The engine's setup is a state object; the tool infers the action that sets it up.
+  # Lab 8's dma.pss (pools, start_copy, notify_irq) is used as it is (lab8-src, not copied).
+  # The lab's PSS (pss/), the actions it exports and its cases; the bench, the runtime and the
+  # platform PSS come from platform.Image and platform.Case (../../platform/flow.yaml). Run: `dfm run lab09.tests`.
+  name: lab09
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: lab8-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../08-resources/pss", type: pssSource,
+           include: ["pss_top/actions/dma.pss"]}
+
+  # engine.pss first: pssc resolves `with { next.prio == 7; }` on setup only
+  # if setup's state type was parsed before scenarios.pss (docs/notes/pssc-bugs.md #44).
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/engine.pss", "pss_top/actions/xfer.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [lab8-src, pss-src]
+    with: {exports: ["pss_top::infer_init", "pss_top::reinit"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: infer_init, action: infer_init, verb: UVM_MEDIUM}
+        - {name: reinit, action: reinit, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/engine.pss", "pss_top/actions/xfer.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [lab8-src, start]
+    with: {exports: ["pss_top::infer_init", "pss_top::reinit"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]

@@ -1,2 +1,0 @@
-BENCH pick
-BENCH note 0x2a

@@ -1,0 +1,34 @@
+/**
+ * scenarios -- Lab 9: scenarios that never name setup.
+ *
+ *   infer_init  two transfers, then two in parallel: the tool infers one
+ *               setup, before the first transfer
+ *   reinit      a transfer, shutdown, a transfer (the tool infers setup
+ *               again), shutdown, an explicit setup at priority 7 (no
+ *               inferred one in front of it), a transfer
+ */
+extend component pss_top {
+    action infer_init {
+        activity {
+            do xfer with { tag == 1; };
+            do xfer with { tag == 2; };
+            parallel {
+                do xfer with { tag == 3; };
+                do xfer with { tag == 4; };
+            }
+        }
+    }
+
+    action reinit {
+        activity {
+            do xfer with { tag == 1; };
+            // EXERCISE-BEGIN: shut the engine down, then transfer again (tag 2)
+            do shutdown;
+            do xfer with { tag == 2; };
+            // EXERCISE-END
+            do shutdown;
+            do setup with { next.prio == 7; };
+            do xfer with { tag == 3; };
+        }
+    }
+}

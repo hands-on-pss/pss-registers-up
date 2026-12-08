@@ -1,4 +1,0 @@
-#!/bin/bash
-out=$1
-TOTAL=12 LAST= "$(dirname "$0")/../M1-engine-array/check" "$out" || exit 1
-for e in 0 1 2 3; do [ "$(grep -m8 "^M e[0-9] ch[0-9] woken" "$out" | grep -c "^M e$e ")" = 2 ] || { echo "first parallel: e$e not twice"; exit 1; }; done

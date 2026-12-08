@@ -1,2 +1,0 @@
-#!/bin/bash
-WANT=any TOTAL=6 exec "$(dirname "$0")/../G2-id-selects-regs/check" "$@"

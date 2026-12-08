@@ -1,0 +1,24 @@
+/**
+ * entry_a -- the Lab 1 entry point.
+ *
+ * Which action is CALLABLE from the testbench is not stated here: the lab's
+ * flow names it (`exports:` in labs/01-hello/flow.yaml), and the case picks
+ * it at run time with +pssvm.run. The model declares behaviour; the build
+ * decides what is exported.
+ *
+ * pss_top itself is declared by the platform (platform/pss/pss_top.pss);
+ * this file adds to it with `extend component`.
+ */
+import std_pkg::*;   // message()
+
+extend component pss_top {
+
+    action entry_a {
+        exec body {
+            // EXERCISE-BEGIN: print "Hello World!" with message()
+            message(LOW, "Hello World!");
+            // EXERCISE-END
+        }
+    }
+
+}

@@ -1,0 +1,36 @@
+/**
+ * xfer -- Lab 9: lab 8's transfer, on a set-up engine.
+ *
+ * As in lab 8 it locks a channel from the pool and shares PAUSE. It also
+ * inputs the engine's state and requires it set up; it runs at the
+ * priority the state holds, the one setup chose.
+ */
+import std_pkg::*;
+import wb_dma_regs_pkg::*;
+import wb_dma_regs_pkg_top::*;
+
+extend component pss_top {
+    action xfer {
+        input engine_s cur;
+        constraint cur.ready;
+        lock  chan_r  ch;
+        share pause_r run;
+        rand bit[32] in [4..16] words;
+        // A tag the scenario sets, so the log says which `do` this was.
+        rand bit[32] tag;
+
+        exec body {
+            bit[32] csr;
+            bit[32] id = ch.instance_id;
+            bit[32] p = cur.prio;
+            message(LOW, "xfer %d: ch%d start words=%d prio=%d", tag, id, words, p);
+            comp.start_copy(id, 0x100 * id, 0x1000 + 0x100 * id, words, cur.prio);
+            csr = comp.chs[id].done.get();
+            if ((csr & (1 << 21)) != 0) {
+                message(LOW, "xfer %d: ch%d done", tag, id);
+            } else {
+                message(LOW, "xfer %d: ch%d not done csr=0x%x", tag, id, csr);
+            }
+        }
+    }
+}

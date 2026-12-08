@@ -1,0 +1,62 @@
+# yaml-language-server: $schema=https://dv-flow.github.io/flow.dv.schema.json
+package:
+  # Lab 11: buffers. A buffer of memory is a flow object one action outputs and another
+  # inputs; a test names the actions it cares about and the tool infers the producers.
+  # Lab 8's dma.pss (pools, notify_irq) and lab 10's mem.pss (address space, start_on, route)
+  # are used as they are (lab8-src, lab10-src, not copied).
+  # The lab's PSS (pss/), the actions it exports and its cases; the bench, the runtime and the
+  # platform PSS come from platform.Image and platform.Case (../../platform/flow.yaml). Run: `dfm run lab11.tests`.
+  name: lab11
+  # Uses the platform package: its knobs (sim, build, engine, seed) and the
+  # archetype's `tests` suite report, so `dfm run tests` works here.
+  uses: platform
+  imports:
+  - ../../platform/flow.yaml
+  tasks:
+  - export: lab8-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../08-resources/pss", type: pssSource,
+           include: ["pss_top/actions/dma.pss"]}
+
+  - export: lab10-src
+    uses: std.FileSet
+    with: {base: "${{ srcdir }}/../10-memory/pss", type: pssSource,
+           include: ["pss_top/actions/mem.pss"]}
+
+  - export: pss-src
+    uses: std.FileSet
+    with: {base: pss, type: pssSource, include: ["pss_top/actions/buf.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: img
+    uses: platform.Image
+    needs: [lab8-src, lab10-src, pss-src]
+    with: {exports: ["pss_top::infer_fill", "pss_top::infer_chain"]}
+
+  - export: cases
+    strategy:
+      matrix:
+        case:
+        - {name: infer_fill, action: infer_fill, verb: UVM_MEDIUM}
+        - {name: infer_chain, action: infer_chain, verb: UVM_MEDIUM}
+    body:
+    - name: "${{ this.case.name }}"
+      uses: platform.Case
+      needs: [img]
+      with: {action: "${{ this.case.action }}", verb: "${{ this.case.verb }}"}
+
+  # The starting point (tools/mk-start.py) and its image: `dfm run labs-start`
+  # checks that it still builds.
+  - export: start
+    uses: platform.Start
+    with: {lab: "${{ srcdir }}", include: ["pss_top/actions/buf.pss",
+                     "pss_top/actions/scenarios.pss"]}
+
+  - export: start-img
+    uses: platform.Image
+    needs: [lab8-src, lab10-src, start]
+    with: {exports: ["pss_top::infer_fill", "pss_top::infer_chain"]}
+
+  # `dfm run tests` in this directory: the lab's cases with the suite report.
+  - override: tests
+    needs: [cases]
