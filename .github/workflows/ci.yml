@@ -15,9 +15,11 @@
 #
 # NOTHING HERE PUBLISHES. That is why there is no release-authority `gate` job
 # (see dvkit/forgejo-ops templates/). If a publish job is ever added, add the
-# gate with it, on both sides. The one exception is pages.yml (GitHub only),
-# which deploys the docs site from main without a gate: the owner waived the
-# rule for the site.
+# gate with it, on both sides. Two exceptions, both GitHub only: pages.yml
+# deploys the docs site from main without a gate (the owner waived the rule
+# for the site), and release.yml makes the GitHub release from a version tag,
+# with a `check` job in place of the gate (the owner chose a workflow over
+# making releases by hand).
 
 name: CI
 

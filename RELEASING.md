@@ -60,12 +60,10 @@ After the tag, `main` may go back to the open ranges: pins live on the tag.
    git push https://github.com/hands-on-pss/pss-registers-up.git vX.Y.Z
    ```
 
-6. Make the GitHub release from the tag, with the `CHANGES.md` section as
-   its notes:
-
-   ```sh
-   gh release create vX.Y.Z -R hands-on-pss/pss-registers-up \
-       --title "vX.Y.Z" --notes-file <notes>
-   ```
-
+6. Pushing the tag to GitHub makes the GitHub release
+   (`.github/workflows/release.yml`), with the `CHANGES.md` section as its
+   notes. It first checks that the tag is on `main`, that `docs/conf.py`
+   `release` equals the tag's version and that `CHANGES.md` has a
+   `## X.Y.Z` section; if a check fails, fix it, move the tag and push again.
+   Watch it with `gh run list -R hands-on-pss/pss-registers-up -w Release -L 1`.
 7. Check the docs site shows the new version.
